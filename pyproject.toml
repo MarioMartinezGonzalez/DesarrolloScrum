@@ -1,0 +1,42 @@
+[project]
+name = "desarrolloscrum"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+authors = [
+    { name = "MarioMartinezGonzalez", email = "mmartinezg2025@gmail.com" }
+]
+requires-python = ">=3.13"
+dependencies = [
+    "matplotlib>=3.11.2",
+    "pandas>=3.1.2",
+    "scikit-learn>=1.9.1",
+]
+
+[project.scripts]
+desarrolloscrum = "desarrolloscrum:main"
+
+[build-system]
+requires = ["uv_build>=0.12.18,<0.13.0"]
+build-backend = "uv_build"
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = [
+    "-v",
+    "--cov=src",
+    "--cov-report=term-missing",
+    "--strict-markers",
+]
+markers = [
+    "unit: tests unitarios (rápidos, sin I/O)",
+    "integration: tests de integración (BD, servicios externos, lentos)",
+    "slow: tests lentos",
+]
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
+]
+# Opcional: añadir cobertura por defecto si lo deseas
+# addopts = "--cov=src --cov-report=term-missing"
