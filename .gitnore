@@ -1,0 +1,146 @@
+# ============================================
+# Python
+# ============================================
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+.Python
+build/
+develop-eggs/
+dist/
+downloads/
+eggs/
+.eggs/
+lib/
+lib64/
+parts/
+sdist/
+var/
+wheels/
+*.egg-info/
+.installed.cfg
+*.egg
+MANIFEST
+
+# ============================================
+# Entornos virtuales
+# ============================================
+.venv/
+venv/
+ENV/
+env/
+.uv/
+# uv cache local (si alguna vez se genera dentro del proyecto)
+.uv-cache/
+
+# ============================================
+# Testing y cobertura
+# ============================================
+.pytest_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.tox/
+.nox/
+*.cover
+
+# ============================================
+# Herramientas de calidad (ruff, mypy, etc.)
+# ============================================
+.ruff_cache/
+.mypy_cache/
+.dmypy.json
+dmypy.json
+
+# ============================================
+# Datos y modelos generados
+# ============================================
+# Los CSV de entrada NO se versionan (pueden ser pesados o contener datos sensibles)
+data/raw/*
+data/processed/*
+# Pero mantenemos las carpetas con un .gitkeep
+!data/raw/.gitkeep
+!data/processed/.gitkeep
+
+# Modelos entrenados (binarios, grandes y regenerables)
+models/*
+!models/.gitkeep
+
+# ============================================
+# Variables de entorno y secretos
+# ============================================
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# ============================================
+# IDE / Editores
+# ============================================
+# VS Code
+.vscode/
+!.vscode/settings.json
+!.vscode/extensions.json
+!.vscode/launch.json
+
+# PyCharm / IntelliJ
+.idea/
+*.iml
+*.iws
+*.ipr
+
+# Vim / Emacs
+*.swp
+*.swo
+*~
+.\#*
+\#*#
+
+# ============================================
+# Sistema operativo
+# ============================================
+# macOS
+.DS_Store
+.AppleDouble
+.LSOverride
+
+# Windows
+Thumbs.db
+Thumbs.db:encryptable
+ehthumbs.db
+Desktop.ini
+$RECYCLE.BIN/
+
+# Linux
+*~
+.directory
+.Trash-*
+
+# ============================================
+# Logs y temporales
+# ============================================
+*.log
+logs/
+*.tmp
+*.temp
+tmp/
+
+# ============================================
+# Jupyter (si se usan notebooks para exploración)
+# ============================================
+.ipynb_checkpoints/
+*.ipynb_checkpoints
+
+# ============================================
+# Documentación generada
+# ============================================
+docs/_build/
+site/
+
+# ============================================
+# Otros artefactos de GitHub Actions (por si se descargan en local)
+# ============================================
+*.sarif
