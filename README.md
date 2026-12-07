@@ -14,7 +14,9 @@ uv run desarrolloscrum --version
 
 El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit-learn` para los modelos y `matplotlib` para los gráficos. `uv.lock` fija las versiones que instala el equipo.
 
-El comando `desarrolloscrum` muestra la ayuda de inicio mientras se desarrolla la vista principal.
+## Cargar un CSV
+
+`uv run desarrolloscrum` abre el visualizador en una sesión gráfica con Tkinter. Pulsa **Abrir CSV…** y selecciona, por ejemplo, `data/Demanda/evolucion_demanda/Evolucion mensual de la demanda bc.csv`. La ventana muestra el nombre del archivo, cuántas observaciones válidas se cargaron y el periodo cubierto. Si falla la carga, muestra el motivo.
 
 ## Preparación de datos de demanda
 
