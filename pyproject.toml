@@ -1,7 +1,7 @@
 [project]
 name = "desarrolloscrum"
 version = "0.1.0"
-description = "Add your description here"
+description = "Previsión y visualización de la demanda eléctrica"
 readme = "README.md"
 authors = [
     { name = "MarioMartinezGonzalez", email = "mmartinezg2025@gmail.com" }
