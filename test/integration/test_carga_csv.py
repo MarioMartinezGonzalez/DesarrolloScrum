@@ -4,6 +4,7 @@ import pandas as pd
 import pytest
 
 from data.carga_csv import cargar_csv
+from data.serie_temporal import preparar_serie_temporal
 
 
 @pytest.mark.integration
@@ -25,6 +26,11 @@ def test_carga_el_dataset_mensual_de_ree():
         pd.Timestamp("2025-12-01"),
     ]
     assert datos["demanda"].iloc[0] == pytest.approx(22353.571734)
+
+    entrenamiento, validacion = preparar_serie_temporal(datos)
+    assert (len(entrenamiento), len(validacion)) == (16, 5)
+    assert validacion["fecha"].iloc[0] == pd.Timestamp("2025-08-01")
+    assert validacion["demanda_lag_1"].iloc[0] == entrenamiento["demanda"].iloc[-1]
 
 
 @pytest.mark.integration
