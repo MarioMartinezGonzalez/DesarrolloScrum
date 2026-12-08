@@ -25,12 +25,12 @@ El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit
 ## Entrenar y evaluar modelos desde la consola
 
 ```bash
-uv run desarrolloscrum prevision "data/Demanda/evolucion_demanda/Evolucion mensual de la demanda bc.csv"
+uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_Demanda.csv
 ```
 
-El comando muestra las primeras filas de fecha y demanda real e indica cuántas celdas están vacías o contienen un valor inválido. Si las hay, elige entre eliminar filas, rellenar con la media o la mediana de una ventana previa en horas o días, o introducir una constante. La consola solicita confirmación y permite cambiar la opción si falla el preprocesado.
+Los dos CSV del campus están en `data/DatasetsCampusVirtual/`. El comando usa `Hora` y `Real` como fecha y demanda. Muestra las primeras filas e indica cuántas celdas están vacías o contienen un valor inválido. Si las hay, elige entre eliminar filas, rellenar con la media o la mediana de una ventana previa en horas o días, o introducir una constante. La consola solicita confirmación y permite cambiar la opción si falla el preprocesado.
 
-Indica la duración de las ventanas de entrenamiento y test, por ejemplo, `12 meses` y `6 meses`. El test termina en la última fecha del CSV y el entrenamiento lo precede. Los algoritmos usan las tres observaciones anteriores como retardos. Dentro de la ventana de test usan sus propias predicciones para avanzar y calculan el MAE y el RMSE frente a la demanda real observada, en las unidades del CSV.
+Indica la duración de las ventanas de entrenamiento y test, por ejemplo, `12 meses` y `1 mes`. El test termina en la última fecha del CSV y el entrenamiento lo precede. Los algoritmos usan las tres observaciones anteriores como retardos. Dentro de la ventana de test usan sus propias predicciones para avanzar y calculan el MAE y el RMSE frente a la demanda real observada, en las unidades del CSV.
 
 - **scikit-learn** ofrece una interfaz de entrenamiento y predicción común a Ridge y al bosque aleatorio. Ridge ajusta una relación lineal regularizada. El bosque agrega árboles para capturar relaciones no lineales. Para usar estos modelos con una serie temporal hay que construir los retardos y controlar el orden de las particiones. [Ridge](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html) · [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html)
 - **statsmodels** permite modelar directamente la dependencia temporal con ARIMA y sus variantes estacionales. Requiere elegir el orden autorregresivo, la diferenciación y el orden de medias móviles. Se consideró como alternativa estadística. Los dos modelos de esta prueba de concepto usan scikit-learn. [ARIMA](https://www.statsmodels.org/stable/generated/statsmodels.tsa.arima.model.ARIMA.html)
