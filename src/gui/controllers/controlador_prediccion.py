@@ -1,176 +1,82 @@
+"""Controlador de predicción que desacopla la interfaz web de datos y modelos."""
+
 from collections.abc import Sequence
-from os import PathLike
-from typing import Any
+from io import StringIO
+from pathlib import Path
+from typing import TextIO
 
 import pandas as pd
 
 from data.carga_csv import cargar_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import preparar_serie_temporal
-from models.modelo_demanda import ModeloDemanda
-from models.prevision import RETARDOS, entrenar_modelos, pronosticar
+from gui.views.componente_metricas import construir_resumen_metricas
+from gui.views.grafica_comparativa import construir_grafica_comparativa
+from models.prevision import entrenar_modelos, pronosticar
 
 
 class ControladorPrediccion:
-    """Orquesta el flujo entre la vista (UI) y las capas de datos y modelos sin acoplarlas."""
+    """Orquesta la carga, preprocesado, entrenamiento y formateo para la UI."""
 
-    def __init__(self) -> None:
-        self._datos_crudos: pd.DataFrame | None = None
-        self._datos_limpios: pd.DataFrame | None = None
-        self._entrenamiento: pd.DataFrame | None = None
-        self._validacion: pd.DataFrame | None = None
-        self._modelos: dict[str, ModeloDemanda] = {}
-        self._modelo_activo: str | None = None
-
-    def cargar_datos(
+    def ejecutar_prediccion(
         self,
-        ruta: str | PathLike[str],
+        fuente_csv: str | Path | TextIO,
         *,
-        demanda_maxima: float | None = None,
-    ) -> dict[str, Any]:
-        """Carga el CSV y devuelve metadatos formateados para la interfaz."""
-        try:
-            self._datos_crudos = cargar_csv(ruta, demanda_maxima=demanda_maxima)
-            self._datos_limpios = None
-            self._modelos.clear()
-            self._modelo_activo = None
-
-            return {
-                "exito": True,
-                "mensaje": f"CSV cargado correctamente ({len(self._datos_crudos)} registros).",
-                "num_filas": len(self._datos_crudos),
-                "fecha_inicio": self._datos_crudos["fecha"]
-                .min()
-                .strftime("%Y-%m-%d %H:%M"),
-                "fecha_fin": self._datos_crudos["fecha"]
-                .max()
-                .strftime("%Y-%m-%d %H:%M"),
-            }
-        except (ValueError, OSError) as error:
-            return {"exito": False, "mensaje": str(error)}
-
-    def preprocesar(
-        self,
-        metodo: str,
-        *,
-        horas_ventana: int | None = None,
+        metodo_nulos: str = "eliminar",
+        ventana: pd.Timedelta | None = None,
         constante: float | None = None,
-    ) -> dict[str, Any]:
-        """Ejecuta el tratamiento de nulos sobre los datos cargados."""
-        if self._datos_crudos is None:
-            return {"exito": False, "mensaje": "Primero debes cargar un archivo CSV."}
-
-        try:
-            ventana = (
-                pd.Timedelta(hours=horas_ventana) if horas_ventana is not None else None
-            )
-            self._datos_limpios = preprocesar_demanda(
-                self._datos_crudos,
-                metodo=metodo,
-                ventana=ventana,
-                constante=constante,
-            )
-            return {
-                "exito": True,
-                "mensaje": f"Preprocesado aplicado ({metodo}). Filas resultantes: {len(self._datos_limpios)}.",
-                "num_filas": len(self._datos_limpios),
-            }
-        except ValueError as error:
-            return {"exito": False, "mensaje": str(error)}
-
-    def entrenar_y_evaluar(
-        self,
-        *,
-        retardos: Sequence[int] = RETARDOS,
+        retardos: Sequence[int] = (1, 2, 3),
         proporcion_validacion: float = 0.2,
-        nombre_modelo: str = "Bosque aleatorio",
-    ) -> dict[str, Any]:
-        """Divide la serie, entrena los modelos, evalúa métricas y formatea series para graficar."""
-        serie_base = (
-            self._datos_limpios
-            if self._datos_limpios is not None
-            else self._datos_crudos
+    ) -> dict[str, object]:
+        """Ejecuta el flujo completo de predicción y devuelve datos listos para la vista."""
+        datos_brutos = self._cargar_fuente(fuente_csv)
+        datos_limpios = preprocesar_demanda(
+            datos_brutos,
+            metodo=metodo_nulos,
+            ventana=ventana,
+            constante=constante,
         )
-        if serie_base is None:
-            return {"exito": False, "mensaje": "No hay datos cargados para entrenar."}
+        entrenamiento, validacion = preparar_serie_temporal(
+            datos_limpios,
+            retardos=retardos,
+            proporcion_validacion=proporcion_validacion,
+        )
 
-        try:
-            entrenamiento, validacion = preparar_serie_temporal(
-                serie_base,
-                retardos=retardos,
-                proporcion_validacion=proporcion_validacion,
+        modelos, _ = entrenar_modelos(entrenamiento)
+
+        predicciones_modelos: dict[str, list[float]] = {}
+        metricas_modelos: dict[str, dict[str, float]] = {}
+
+        for nombre_modelo, modelo in modelos.items():
+            y_pred = pronosticar(
+                modelo,
+                entrenamiento["demanda"],
+                pasos=len(validacion),
             )
-            self._entrenamiento = entrenamiento
-            self._validacion = validacion
+            predicciones_modelos[nombre_modelo] = y_pred
+            metricas_modelos[nombre_modelo] = modelo.evaluar(validacion)
 
-            self._modelos, _ = entrenar_modelos(entrenamiento[["fecha", "demanda"]])
+        resumen_metricas = construir_resumen_metricas(metricas_modelos)
+        grafica_comparativa = construir_grafica_comparativa(
+            historico=entrenamiento[["fecha", "demanda"]],
+            validacion=validacion[["fecha", "demanda"]],
+            predicciones_modelos=predicciones_modelos,
+        )
 
-            if nombre_modelo not in self._modelos:
-                return {
-                    "exito": False,
-                    "mensaje": f"Modelo '{nombre_modelo}' no disponible. Opciones: {list(self._modelos.keys())}",
-                }
+        return {
+            "estado": "ok",
+            "total_entrenamiento": len(entrenamiento),
+            "total_validacion": len(validacion),
+            "metricas": resumen_metricas,
+            "grafica_comparativa": grafica_comparativa,
+        }
 
-            self._modelo_activo = nombre_modelo
-            modelo = self._modelos[nombre_modelo]
-
-            metricas_crudas = modelo.evaluar(validacion)
-            predicciones_serie = modelo.predecir(validacion)
-
-            metricas_formateadas = {
-                clave: round(float(valor), 4)
-                for clave, valor in metricas_crudas.items()
-            }
-            fechas_str = validacion["fecha"].dt.strftime("%Y-%m-%d %H:%M").tolist()
-            demanda_real = [float(x) for x in validacion["demanda"].tolist()]
-            demanda_predicha = [float(x) for x in predicciones_serie.tolist()]
-
-            return {
-                "exito": True,
-                "mensaje": f"Modelo '{nombre_modelo}' entrenado y evaluado correctamente.",
-                "modelo": nombre_modelo,
-                "modelos_disponibles": list(self._modelos.keys()),
-                "metricas": metricas_formateadas,
-                "serie_comparativa": {
-                    "fechas": fechas_str,
-                    "real": demanda_real,
-                    "predicha": demanda_predicha,
-                },
-            }
-        except (ValueError, RuntimeError) as error:
-            return {"exito": False, "mensaje": str(error)}
-
-    def generar_pronostico(self, pasos: int) -> dict[str, Any]:
-        """Genera un pronóstico multipaso fuera de muestra usando el modelo activo."""
-        if not self._modelo_activo or self._modelo_activo not in self._modelos:
-            return {
-                "exito": False,
-                "mensaje": "Debes entrenar y evaluar un modelo primero.",
-            }
-        if self._entrenamiento is None or self._validacion is None:
-            return {
-                "exito": False,
-                "mensaje": "No existen particiones temporales activas.",
-            }
-        if pasos < 1:
-            return {
-                "exito": False,
-                "mensaje": "El número de pasos debe ser al menos 1.",
-            }
-
-        try:
-            modelo = self._modelos[self._modelo_activo]
-            historial_completo = pd.concat(
-                [self._entrenamiento["demanda"], self._validacion["demanda"]],
-                ignore_index=True,
-            )
-            valores_futuros = pronosticar(modelo, historial_completo, pasos)
-
-            return {
-                "exito": True,
-                "mensaje": f"Pronóstico generado para {pasos} pasos.",
-                "modelo": self._modelo_activo,
-                "pronostico": [round(float(v), 2) for v in valores_futuros],
-            }
-        except (ValueError, RuntimeError) as error:
-            return {"exito": False, "mensaje": str(error)}
+    @staticmethod
+    def _cargar_fuente(fuente_csv: str | Path | TextIO) -> pd.DataFrame:
+        """Admite una ruta de fichero, un flujo abierto o el contenido CSV en texto."""
+        if isinstance(fuente_csv, str):
+            ruta = Path(fuente_csv)
+            if ruta.exists():
+                return cargar_csv(ruta)
+            return cargar_csv(StringIO(fuente_csv))
+        return cargar_csv(fuente_csv)
