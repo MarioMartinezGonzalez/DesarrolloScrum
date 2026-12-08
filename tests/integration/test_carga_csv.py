@@ -8,6 +8,29 @@ from data.serie_temporal import preparar_serie_temporal
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize(
+    ("nombre", "filas", "ultima_fecha"),
+    [
+        ("Dataset_Prevision_Demanda.csv", 114_048, "2026-01-31 23:55"),
+        ("Dataset_Optimizacion_Demanda.csv", 201_312, "2026-11-30 23:55"),
+    ],
+)
+def test_carga_demanda_real_de_los_datasets_del_campus(nombre, filas, ultima_fecha):
+    ruta = (
+        Path(__file__).resolve().parents[2] / "data" / "DatasetsCampusVirtual" / nombre
+    )
+
+    datos = cargar_csv(ruta)
+
+    assert len(datos) == filas
+    assert datos["fecha"].iloc[[0, -1]].tolist() == [
+        pd.Timestamp("2025-01-01 00:00"),
+        pd.Timestamp(ultima_fecha),
+    ]
+    assert datos["demanda"].iloc[:2].tolist() == [24620, 24701]
+
+
+@pytest.mark.integration
 def test_carga_el_dataset_mensual_de_ree():
     ruta = (
         Path(__file__).resolve().parents[2]

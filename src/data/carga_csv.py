@@ -45,7 +45,8 @@ def cargar_csv(
     """Lee y limpia un CSV de demanda en UTF-8 separado por coma o punto y coma.
 
     La cabecera debe incluir ``fecha`` (o ``Meses``/``Año``) y ``demanda``
-    (o ``Demanda (GWh)``). Admite fechas ISO, día/mes/año y meses como ``Ene/24``.
+    (o ``Demanda (GWh)``). En los CSV del campus usa ``Hora`` y ``Real``.
+    Admite fechas ISO, día/mes/año y meses como ``Ene/24``.
     ``ruta`` admite una ruta o un flujo de texto. ``demanda_maxima`` fija un límite
     inclusivo opcional en las mismas unidades que el fichero. Se descartan filas
     con fecha inválida o demanda nula, no numérica, infinita, negativa o superior
@@ -109,9 +110,14 @@ def _leer_filas(archivo: TextIO) -> Iterator[tuple[str, str]]:
                 continue
 
             nombres = [campo.strip().casefold() for campo in cabecera]
-            fechas = [i for i, nombre in enumerate(nombres) if nombre in COLUMNAS_FECHA]
+            campos_fecha = COLUMNAS_FECHA
+            campos_demanda = COLUMNAS_DEMANDA
+            if {"hora", "real"}.issubset(nombres):
+                campos_fecha = {"hora"}
+                campos_demanda = {"real"}
+            fechas = [i for i, nombre in enumerate(nombres) if nombre in campos_fecha]
             demandas = [
-                i for i, nombre in enumerate(nombres) if nombre in COLUMNAS_DEMANDA
+                i for i, nombre in enumerate(nombres) if nombre in campos_demanda
             ]
             if fechas and demandas:
                 if len(fechas) != 1 or len(demandas) != 1:
