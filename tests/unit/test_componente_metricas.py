@@ -1,4 +1,5 @@
 import pytest
+
 from gui.views.componente_metricas import (
     construir_tarjetas_metricas,
     formatear_numero_es,
