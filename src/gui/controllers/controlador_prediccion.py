@@ -39,8 +39,12 @@ class ControladorPrediccion:
                 "exito": True,
                 "mensaje": f"CSV cargado correctamente ({len(self._datos_crudos)} registros).",
                 "num_filas": len(self._datos_crudos),
-                "fecha_inicio": self._datos_crudos["fecha"].min().strftime("%Y-%m-%d %H:%M"),
-                "fecha_fin": self._datos_crudos["fecha"].max().strftime("%Y-%m-%d %H:%M"),
+                "fecha_inicio": self._datos_crudos["fecha"]
+                .min()
+                .strftime("%Y-%m-%d %H:%M"),
+                "fecha_fin": self._datos_crudos["fecha"]
+                .max()
+                .strftime("%Y-%m-%d %H:%M"),
             }
         except (ValueError, OSError) as error:
             return {"exito": False, "mensaje": str(error)}
@@ -58,9 +62,7 @@ class ControladorPrediccion:
 
         try:
             ventana = (
-                pd.Timedelta(hours=horas_ventana)
-                if horas_ventana is not None
-                else None
+                pd.Timedelta(hours=horas_ventana) if horas_ventana is not None else None
             )
             self._datos_limpios = preprocesar_demanda(
                 self._datos_crudos,
@@ -141,11 +143,20 @@ class ControladorPrediccion:
     def generar_pronostico(self, pasos: int) -> dict[str, Any]:
         """Genera un pronóstico multipaso fuera de muestra usando el modelo activo."""
         if not self._modelo_activo or self._modelo_activo not in self._modelos:
-            return {"exito": False, "mensaje": "Debes entrenar y evaluar un modelo primero."}
+            return {
+                "exito": False,
+                "mensaje": "Debes entrenar y evaluar un modelo primero.",
+            }
         if self._entrenamiento is None or self._validacion is None:
-            return {"exito": False, "mensaje": "No existen particiones temporales activas."}
+            return {
+                "exito": False,
+                "mensaje": "No existen particiones temporales activas.",
+            }
         if pasos < 1:
-            return {"exito": False, "mensaje": "El número de pasos debe ser al menos 1."}
+            return {
+                "exito": False,
+                "mensaje": "El número de pasos debe ser al menos 1.",
+            }
 
         try:
             modelo = self._modelos[self._modelo_activo]
