@@ -10,13 +10,13 @@ DESCRIPCIONES_METRICAS = {
 }
 
 
-def formatear_numero_es(valor: float | int) -> str:
+def formatear_numero_es(valor: float) -> str:
     """Formatea un número al estándar español (punto de miles y coma decimal)."""
     texto = f"{float(valor):,.2f}"
     return texto.replace(",", "_").replace(".", ",").replace("_", ".")
 
 
-def formatear_valor_metrica(nombre: str, valor: float | int | None) -> str:
+def formatear_valor_metrica(nombre: str, valor: float | None) -> str:
     """Convierte el valor numérico de una métrica en texto legible para el visor web."""
     if valor is None:
         return "--"
@@ -56,8 +56,10 @@ def renderizar_panel_metricas_html(metricas: dict[str, Any] | None) -> str:
     """Genera el bloque HTML con las tarjetas de MAE, RMSE y MAPE para Flask."""
     tarjetas = construir_tarjetas_metricas(metricas)
     bloques_html = [
-        '<section id="panel-metricas" class="panel-metricas" '
-        'aria-label="Métricas de error del modelo">'
+        (
+            '<section id="panel-metricas" class="panel-metricas" '
+            'aria-label="Métricas de error del modelo">'
+        )
     ]
 
     for tarjeta in tarjetas:
