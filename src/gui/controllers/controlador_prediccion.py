@@ -275,7 +275,9 @@ class ControladorPrediccion:
         """Atajo de alto nivel que carga, preprocesa, entrena y devuelve comparativa."""
         fuente: str | Path | TextIO = fuente_csv
         if isinstance(fuente_csv, str):
-            es_contenido_inline = "\n" in fuente_csv or "\r" in fuente_csv or len(fuente_csv) > 255
+            es_contenido_inline = (
+                "\n" in fuente_csv or "\r" in fuente_csv or len(fuente_csv) > 255
+            )
             if es_contenido_inline or not Path(fuente_csv).exists():
                 fuente = StringIO(fuente_csv)
 
