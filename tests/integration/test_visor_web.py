@@ -50,7 +50,9 @@ def test_abre_la_serie_mensual_de_ree(cliente):
     coincidencia = re.search(r'id="datos-grafica"[^>]*>(.*?)</script>', pagina)
     assert coincidencia is not None
     grafica = json.loads(coincidencia.group(1))
-    assert grafica["series"]
+    assert isinstance(grafica, list)
+    assert grafica
+    assert grafica[0]["series"]
 
 
 @pytest.mark.integration
