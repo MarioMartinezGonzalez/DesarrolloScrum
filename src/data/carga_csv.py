@@ -1,5 +1,7 @@
 import csv
+from collections.abc import Iterator
 from math import isfinite
+from os import PathLike
 from pathlib import Path
 from typing import TextIO
 
@@ -38,13 +40,13 @@ MESES = {
 
 
 def cargar_csv(
-    ruta: str | Path, *, demanda_maxima: float | None = None
+    ruta: str | PathLike[str] | TextIO, *, demanda_maxima: float | None = None
 ) -> pd.DataFrame:
     """Lee y limpia un CSV de demanda en UTF-8 separado por coma o punto y coma.
 
     La cabecera debe incluir ``fecha`` (o ``Meses``/``Año``) y ``demanda``
     (o ``Demanda (GWh)``). Admite fechas ISO, día/mes/año y meses como ``Ene/24``.
-    ``ruta`` indica el fichero de entrada. ``demanda_maxima`` fija un límite
+    ``ruta`` admite una ruta o un flujo de texto. ``demanda_maxima`` fija un límite
     inclusivo opcional en las mismas unidades que el fichero. Se descartan filas
     con fecha inválida o demanda nula, no numérica, infinita, negativa o superior
     al límite. Los picos válidos se conservan si no se proporciona un máximo.
@@ -59,21 +61,9 @@ def cargar_csv(
     ):
         raise ValueError("La demanda máxima debe ser finita y no negativa.")
 
-    try:
-        with Path(ruta).open(encoding="utf-8-sig", newline="") as archivo:
-            filas = _leer_filas(archivo)
-    except (csv.Error, UnicodeDecodeError) as error:
-        raise ValueError(f"El fichero no es un CSV válido en UTF-8: {ruta}") from error
-
-    datos = pd.DataFrame(filas, columns=["fecha", "demanda"], dtype="string")
-    datos["fecha"] = _convertir_fechas(datos["fecha"].str.strip())
-    valores = datos["demanda"].str.strip().str.replace(",", ".", regex=False)
-    datos["demanda"] = pd.to_numeric(valores, errors="coerce").astype("float64")
-
-    validas = datos["fecha"].notna() & datos["demanda"].ge(0)
-    if demanda_maxima is None:
-        validas &= datos["demanda"].lt(float("inf"))
-    else:
+    datos = leer_demanda_csv(ruta)
+    validas = datos["fecha"].notna() & datos["demanda"].notna()
+    if demanda_maxima is not None:
         validas &= datos["demanda"].le(demanda_maxima)
 
     limpios = datos.loc[validas].reset_index(drop=True)
@@ -82,16 +72,37 @@ def cargar_csv(
     return limpios
 
 
-def _leer_filas(archivo: TextIO) -> list[tuple[str, str]]:
+def leer_demanda_csv(ruta: str | PathLike[str] | TextIO) -> pd.DataFrame:
+    """Convierte fecha y demanda real, conservando las celdas inválidas como nulas."""
+    columnas = ["fecha", "demanda"]
+    try:
+        if isinstance(ruta, (str, PathLike)):
+            with Path(ruta).open(encoding="utf-8-sig", newline="") as archivo:
+                datos = pd.DataFrame(
+                    _leer_filas(archivo), columns=columnas, dtype="string"
+                )
+        else:
+            datos = pd.DataFrame(_leer_filas(ruta), columns=columnas, dtype="string")
+    except (csv.Error, UnicodeDecodeError) as error:
+        raise ValueError("El fichero no es un CSV válido en UTF-8.") from error
+
+    datos["fecha"] = _convertir_fechas(datos["fecha"].str.strip())
+    valores = datos["demanda"].str.strip().str.replace(",", ".", regex=False)
+    demanda = pd.to_numeric(valores, errors="coerce").astype("float64")
+    datos["demanda"] = demanda.where(demanda.ge(0) & demanda.lt(float("inf")))
+    return datos
+
+
+def _leer_filas(archivo: TextIO) -> Iterator[tuple[str, str]]:
     exportacion_ree = False
     for numero, linea in enumerate(archivo, start=1):
         if not linea.strip():
             continue
-        if _nombre_metadato(linea) in METADATOS_INICIALES:
+        if _es_metadato_inicial(linea):
             exportacion_ree = True
             continue
 
-        for separador in (";", ","):
+        for separador in (";", ",", "\t"):
             try:
                 cabecera = next(csv.reader([linea], delimiter=separador, strict=True))
             except csv.Error:
@@ -107,14 +118,16 @@ def _leer_filas(archivo: TextIO) -> list[tuple[str, str]]:
                     raise ValueError(
                         "Las columnas de fecha y demanda deben ser únicas."
                     )
-                return _leer_tabla(
+                filas = _leer_tabla(
                     archivo,
                     separador,
                     numero,
                     len(cabecera),
-                    (fechas[0], demandas[0]),
                     exportacion_ree=exportacion_ree,
                 )
+                for fila in filas:
+                    yield fila[fechas[0]], fila[demandas[0]]
+                return
         break
 
     raise ValueError("Faltan las columnas obligatorias de fecha y demanda.")
@@ -125,27 +138,84 @@ def _leer_tabla(
     separador: str,
     numero_cabecera: int,
     numero_columnas: int,
-    columnas: tuple[int, int],
     *,
     exportacion_ree: bool,
-) -> list[tuple[str, str]]:
+    saldo_opcional: bool = False,
+) -> Iterator[list[str]]:
     lector = csv.reader(archivo, delimiter=separador, strict=True)
-    fecha, demanda = columnas
-    filas = []
     for fila in lector:
         if not any(campo.strip(" ,\t") for campo in fila):
             continue
         if exportacion_ree and _nombre_metadato(fila[0]) in METADATOS_FINALES:
             break
+        if saldo_opcional and len(fila) == numero_columnas - 1:
+            fila.append("")
         if len(fila) != numero_columnas:
             linea = numero_cabecera + lector.line_num
             raise ValueError(f"Número incorrecto de columnas en la línea {linea}.")
-        filas.append((fila[fecha], fila[demanda]))
-    return filas
+        yield fila
+
+
+def leer_tabla_csv(
+    archivo: TextIO,
+) -> tuple[list[str], list[list[str]], dict[str, str]]:
+    """Devuelve la cabecera, filas y metadatos de un flujo CSV tabular UTF-8."""
+    metadatos = {}
+    for numero, linea in enumerate(archivo, start=1):
+        if not linea.strip():
+            continue
+        clave = _nombre_metadato(linea)
+        if _es_metadato_inicial(linea):
+            separador = ";" if ";" in linea.split(",", 1)[0] else ","
+            metadatos[clave] = linea.partition(separador)[2].strip()
+            continue
+        try:
+            separador = _detectar_separador(linea)
+            cabecera = next(csv.reader([linea], delimiter=separador, strict=True))
+            saldo_opcional = (
+                metadatos.get("título", "").casefold()
+                == "evolución anual de la cobertura de la demanda de energía eléctrica"
+                and cabecera[-1] == "Saldo I. internacionales"
+            )
+            filas = list(
+                _leer_tabla(
+                    archivo,
+                    separador,
+                    numero,
+                    len(cabecera),
+                    exportacion_ree=bool(metadatos),
+                    saldo_opcional=saldo_opcional,
+                )
+            )
+        except csv.Error as error:
+            raise ValueError("El archivo no contiene una tabla CSV válida.") from error
+        if not filas:
+            raise ValueError(
+                "El CSV debe contener una cabecera y al menos una fila de datos."
+            )
+        nombres = [
+            campo.strip() or f"Columna {i}" for i, campo in enumerate(cabecera, start=1)
+        ]
+        if not cabecera[0].strip() and metadatos.get("categoría"):
+            nombres[0] = metadatos["categoría"]
+        return nombres, filas, metadatos
+    raise ValueError("El CSV está vacío.")
 
 
 def _nombre_metadato(texto: str) -> str:
     return texto.split(",", 1)[0].split(";", 1)[0].strip(' \t\r\n":').casefold()
+
+
+def _es_metadato_inicial(texto: str) -> bool:
+    campo = texto.split(",", 1)[0].split(";", 1)[0].strip().strip('"').casefold()
+    return _nombre_metadato(texto) in METADATOS_INICIALES or campo == "categoría:"
+
+
+def _detectar_separador(cabecera: str) -> str:
+    try:
+        return csv.Sniffer().sniff(cabecera, delimiters=";,").delimiter
+    except csv.Error:
+        return ";"
 
 
 def _convertir_fechas(textos: pd.Series) -> pd.Series:

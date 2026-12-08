@@ -1,89 +1,99 @@
-import tkinter as tk
+from io import StringIO
 from pathlib import Path
-from tkinter import filedialog, font, ttk
 
-import pandas as pd
+from flask import Flask, render_template, request
 
-from data.carga_csv import cargar_csv
+from data.carga_csv import COLUMNAS_DEMANDA, COLUMNAS_FECHA, cargar_csv, leer_tabla_csv
+
+from .graficas import numero_csv, preparar_grafica
+
+LIMITE_CSV = 8 * 1024 * 1024
+FILAS_VISTA_PREVIA = 50
 
 
-class VistaPrincipal(ttk.Frame):
-    """Presenta `datos` y el resumen del CSV cargado en la ventana `ventana`."""
+def crear_aplicacion() -> Flask:
+    """Devuelve la aplicación web local para abrir y explorar CSV."""
+    app = Flask(__name__)
+    app.config.update(
+        MAX_CONTENT_LENGTH=LIMITE_CSV, TRUSTED_HOSTS=["127.0.0.1", "localhost"]
+    )
+    app.add_template_filter(_formato_celda, "formato_celda")
 
-    def __init__(self, ventana: tk.Tk) -> None:
-        super().__init__(ventana)
-        self.datos: pd.DataFrame | None = None
+    @app.get("/")
+    def inicio():
+        return render_template("visor.html", resumen=None)
 
-        fondo_cabecera = "#123B44"
-        titulo = font.nametofont("TkDefaultFont").copy()
-        titulo.configure(size=19, weight="bold")
-        self._fuente_titulo = titulo
-
-        cabecera = tk.Frame(self, background=fondo_cabecera, padx=24, pady=20)
-        cabecera.pack(fill="x")
-        tk.Label(
-            cabecera,
-            text="Visualizador de demanda",
-            font=titulo,
-            foreground="#FFFFFF",
-            background=fondo_cabecera,
-        ).pack(anchor="w")
-
-        contenido = ttk.Frame(self, padding=(24, 20))
-        contenido.pack(fill="both", expand=True)
-        self._boton = ttk.Button(
-            contenido, text="Abrir CSV…", command=self.seleccionar_csv
+    @app.post("/")
+    def abrir_csv():
+        archivo = request.files.get("archivo")
+        nombre = (
+            (archivo.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
+            if archivo
+            else ""
         )
-        self._boton.pack(anchor="w")
-        self._archivo = ttk.Label(
-            contenido, text="Ningún archivo seleccionado", wraplength=480
-        )
-        self._archivo.pack(fill="x", pady=(16, 8))
-        ttk.Separator(contenido).pack(fill="x", pady=(0, 12))
-        self._estado = ttk.Label(
-            contenido,
-            text="Selecciona un CSV con fechas y valores de demanda.",
-            wraplength=480,
-        )
-        self._estado.pack(fill="x")
-        self._boton.focus_set()
-
-    def seleccionar_csv(self) -> None:
-        """Abre el selector de archivos y carga el CSV elegido."""
-        ruta = filedialog.askopenfilename(
-            parent=self,
-            title="Seleccionar datos de demanda",
-            filetypes=(("Archivos CSV", "*.csv"), ("Todos los archivos", "*")),
-        )
-        if ruta:
-            self.cargar_archivo(ruta)
-
-    def cargar_archivo(self, ruta: str | Path) -> None:
-        """Carga `ruta` y actualiza los datos y el resumen visibles."""
-        ruta = Path(ruta)
-        self._archivo.configure(text=ruta.name)
+        if not nombre or Path(nombre).suffix.lower() != ".csv":
+            return render_template(
+                "visor.html", resumen=None, error="Selecciona un archivo CSV."
+            ), 400
         try:
-            self.datos = cargar_csv(ruta)
-        except (OSError, ValueError) as error:
-            self.datos = None
-            self._estado.configure(
-                text=f"Error de carga\n{error}", foreground="#9C2B26"
-            )
-            return
+            resumen = _resumir_csv(nombre, archivo.read().decode("utf-8-sig"))
+        except UnicodeDecodeError:
+            return render_template(
+                "visor.html",
+                resumen=None,
+                error="Guarda el CSV en UTF-8 e inténtalo de nuevo.",
+            ), 400
+        except ValueError as error:
+            return render_template("visor.html", resumen=None, error=str(error)), 400
+        return render_template("visor.html", resumen=resumen)
 
-        fechas = self.datos["fecha"]
-        periodo = f"{fechas.min():%d/%m/%Y} a {fechas.max():%d/%m/%Y}"
-        self._estado.configure(
-            text=f"Observaciones válidas: {len(self.datos)}\nPeriodo: {periodo}",
-            foreground="#245D4D",
-        )
+    @app.errorhandler(413)
+    def archivo_grande(_):
+        return render_template(
+            "visor.html", resumen=None, error="El CSV supera el límite de 8 MB."
+        ), 413
+
+    return app
 
 
-def abrir_vista_principal() -> None:
-    """Abre la ventana principal del visualizador de demanda."""
-    ventana = tk.Tk()
-    ventana.title("Visualizador de demanda")
-    ventana.geometry("620x360")
-    ventana.minsize(540, 340)
-    VistaPrincipal(ventana).pack(fill="both", expand=True)
-    ventana.mainloop()
+def _resumir_csv(nombre: str, texto: str) -> dict:
+    flujo = StringIO(texto, newline="")
+    cabecera, filas, metadatos = leer_tabla_csv(flujo)
+    nombres = {campo.casefold() for campo in cabecera}
+    unidad = metadatos.get("magnitud") or metadatos.get("magnitudes", "")
+    periodo = ""
+    descartadas = 0
+    if nombres & COLUMNAS_FECHA and nombres & COLUMNAS_DEMANDA:
+        flujo.seek(0)
+        datos = cargar_csv(flujo)
+        descartadas = len(filas) - len(datos)
+        fechas = datos["fecha"]
+        periodo = f"{fechas.min():%d/%m/%Y} – {fechas.max():%d/%m/%Y}"
+        cabecera = ["Fecha", "Demanda"]
+        filas = list(zip(fechas.dt.strftime("%Y-%m-%d"), datos["demanda"]))
+
+    grafica, columnas_numericas = preparar_grafica(cabecera, filas)
+
+    return {
+        "titulo": metadatos.get("título") or Path(nombre).stem,
+        "archivo": nombre,
+        "periodo": periodo
+        or (str(filas[0][0]) if len(filas) == 1 else f"{filas[0][0]} – {filas[-1][0]}"),
+        "es_periodo": bool(periodo)
+        or all(len(str(fila[0])) == 4 and str(fila[0]).isdecimal() for fila in filas),
+        "unidad": unidad,
+        "registros": len(filas),
+        "descartadas": descartadas,
+        "faltantes": sum(not str(celda).strip() for fila in filas for celda in fila),
+        "cabecera": cabecera,
+        "columnas_numericas": columnas_numericas,
+        "filas": filas[:FILAS_VISTA_PREVIA],
+        "grafica": grafica,
+    }
+
+
+def _formato_celda(celda: str | float) -> str:
+    valor = numero_csv(celda)
+    if valor is None:
+        return str(celda)
+    return f"{valor:,.6f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
