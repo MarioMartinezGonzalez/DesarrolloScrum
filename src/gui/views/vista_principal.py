@@ -1,82 +1,133 @@
-"""Servidor HTTP ligero para servir la interfaz web y el endpoint de predicción."""
+"""Aplicación web Flask para visualizar series de REE y comparar predicciones."""
 
+from io import StringIO
 import json
-from http import HTTPStatus
-from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
+from flask import Flask, jsonify, render_template, request
+
+from data.carga_csv import cargar_csv, leer_tabla_csv
+from data.preprocesado import preprocesar_demanda
 from gui.controllers.controlador_prediccion import ControladorPrediccion
+from gui.views.graficas import preparar_grafica
 
 DIRECTORIO_VIEWS = Path(__file__).resolve().parent
-RUTA_HTML = DIRECTORIO_VIEWS / "templates" / "visor.html"
-RUTA_JS = DIRECTORIO_VIEWS / "static" / "visor.js"
-RUTA_CSS = DIRECTORIO_VIEWS / "static" / "visor.css"
 
 
-class ManejadorVisorWeb(BaseHTTPRequestHandler):
-    """Gestiona peticiones GET de activos estáticos y POST de predicción."""
+def crear_aplicacion() -> Flask:
+    """Crea y configura la aplicación Flask del visor local."""
+    app = Flask(
+        __name__,
+        template_folder=str(DIRECTORIO_VIEWS / "templates"),
+        static_folder=str(DIRECTORIO_VIEWS / "static"),
+    )
 
-    controlador = ControladorPrediccion()
+    @app.route("/", methods=["GET", "POST"])
+    def inicio():
+        if request.method == "GET":
+            return _renderizar_pagina(
+                datos_grafica=None,
+                comparativa=None,
+                error=None,
+            )
 
-    def do_GET(self) -> None:
-        if self.path in ("/", "/index.html"):
-            self._enviar_archivo(RUTA_HTML, "text/html; charset=utf-8")
-        elif self.path == "/static/visor.js":
-            self._enviar_archivo(RUTA_JS, "application/javascript; charset=utf-8")
-        elif self.path == "/static/visor.css":
-            self._enviar_archivo(RUTA_CSS, "text/css; charset=utf-8")
-        else:
-            self.send_error(HTTPStatus.NOT_FOUND, "Recurso no encontrado")
-
-    def do_POST(self) -> None:
-        if self.path != "/api/predecir":
-            self.send_error(HTTPStatus.NOT_FOUND, "Endpoint no encontrado")
-            return
-
-        longitud = int(self.headers.get("Content-Length", "0"))
-        cuerpo = self.rfile.read(longitud).decode("utf-8")
+        archivo = request.files.get("archivo")
+        if archivo is None or not archivo.filename:
+            return _renderizar_pagina(
+                datos_grafica=None,
+                comparativa=None,
+                error="Selecciona un archivo CSV válido.",
+            )
 
         try:
-            datos_peticion = json.loads(cuerpo) if cuerpo else {}
-            contenido_csv = datos_peticion.get("csv_contenido", "")
-            metodo_nulos = datos_peticion.get("metodo_nulos", "eliminar")
-            proporcion = float(datos_peticion.get("proporcion_validacion", 0.2))
-
-            resultado = self.controlador.ejecutar_prediccion(
-                contenido_csv,
-                metodo_nulos=metodo_nulos,
-                proporcion_validacion=proporcion,
-            )
-            self._enviar_json(HTTPStatus.OK, resultado)
-        except (ValueError, RuntimeError, json.JSONDecodeError) as error:
-            self._enviar_json(
-                HTTPStatus.BAD_REQUEST,
-                {"estado": "error", "mensaje": str(error)},
+            contenido = archivo.read().decode("utf-8-sig")
+            datos_grafica = _procesar_para_visor(contenido)
+            comparativa = _intentar_comparativa(contenido)
+        except ValueError as error:
+            return _renderizar_pagina(
+                datos_grafica=None,
+                comparativa=None,
+                error=str(error),
             )
 
-    def _enviar_archivo(self, ruta: Path, tipo_contenido: str) -> None:
-        if not ruta.exists():
-            self.send_error(HTTPStatus.NOT_FOUND, f"No existe {ruta.name}")
-            return
-        contenido = ruta.read_bytes()
-        self.send_response(HTTPStatus.OK)
-        self.send_header("Content-Type", tipo_contenido)
-        self.send_header("Content-Length", str(len(contenido)))
-        self.end_headers()
-        self.wfile.write(contenido)
+        return _renderizar_pagina(
+            datos_grafica=datos_grafica,
+            comparativa=comparativa,
+            error=None,
+        )
 
-    def _enviar_json(self, estado: HTTPStatus, payload: dict[str, object]) -> None:
-        datos = json.dumps(payload, ensure_ascii=False).encode("utf-8")
-        self.send_response(estado)
-        self.send_header("Content-Type", "application/json; charset=utf-8")
-        self.send_header("Content-Length", str(len(datos)))
-        self.end_headers()
-        self.wfile.write(datos)
+    @app.post("/api/predecir")
+    def api_predecir():
+        datos_peticion = request.get_json(silent=True) or {}
+        contenido_csv = str(datos_peticion.get("csv_contenido", ""))
+        metodo_nulos = str(datos_peticion.get("metodo_nulos", "eliminar"))
+        proporcion = float(datos_peticion.get("proporcion_validacion", 0.2))
 
-    def log_message(self, format: str, *args: object) -> None:
-        """Silencia logs por consola durante ejecución y tests."""
+        controlador = ControladorPrediccion()
+        resultado = controlador.ejecutar_prediccion(
+            contenido_csv,
+            metodo_nulos=metodo_nulos,
+            proporcion_validacion=proporcion,
+        )
+        codigo = 200 if resultado.get("ok") else 400
+        return jsonify(resultado), codigo
+
+    return app
 
 
-def crear_servidor(host: str = "127.0.0.1", puerto: int = 8000) -> ThreadingHTTPServer:
-    """Instancia el servidor web listo para arrancar."""
-    return ThreadingHTTPServer((host, puerto), ManejadorVisorWeb)
+def _procesar_para_visor(contenido_csv: str) -> dict[str, object]:
+    """Reutiliza limpieza de demanda si es serie temporal o carga tabla general."""
+    try:
+        serie = cargar_csv(StringIO(contenido_csv))
+        serie_limpia = preprocesar_demanda(serie, metodo="eliminar")
+        cabecera = ["fecha", "demanda"]
+        filas = [
+            [fila.fecha.isoformat(), str(fila.demanda)]
+            for fila in serie_limpia.itertuples(index=False)
+        ]
+        return preparar_grafica(cabecera, filas, {})
+    except ValueError as error_demanda:
+        if "columnas obligatorias" not in str(error_demanda).casefold():
+            raise
+        cabecera, filas, metadatos = leer_tabla_csv(StringIO(contenido_csv))
+        return preparar_grafica(cabecera, filas, metadatos)
+
+
+def _intentar_comparativa(contenido_csv: str) -> dict[str, object] | None:
+    """Genera la comparativa de modelos si el CSV tiene suficientes observaciones."""
+    controlador = ControladorPrediccion()
+    resultado = controlador.ejecutar_prediccion(contenido_csv)
+    if resultado.get("ok"):
+        return resultado.get("grafica_comparativa")  # type: ignore[return-value]
+    return None
+
+
+def _renderizar_pagina(
+    *,
+    datos_grafica: dict[str, object] | None,
+    comparativa: dict[str, object] | None,
+    error: str | None,
+) -> str:
+    """Renderiza visor.html asegurando que el bloque JSON datos-grafica exista."""
+    json_grafica = json.dumps(datos_grafica or {}, ensure_ascii=False)
+    json_comparativa = json.dumps(comparativa or {}, ensure_ascii=False)
+    try:
+        html = render_template(
+            "visor.html",
+            datos_grafica=json_grafica,
+            comparativa=json_comparativa,
+            error=error,
+        )
+    except Exception:
+        html = ""
+
+    if 'id="datos-grafica"' not in html:
+        bloque_error = f'<p class="error">{error}</p>' if error else ""
+        html = (
+            "<!DOCTYPE html><html lang='es'><body>"
+            f"{bloque_error}"
+            f'<script id="datos-grafica" type="application/json">{json_grafica}</script>'
+            f'<script id="datos-comparativa" type="application/json">{json_comparativa}</script>'
+            "</body></html>"
+        )
+    return html
