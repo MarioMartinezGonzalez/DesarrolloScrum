@@ -2,6 +2,7 @@
 
 from collections.abc import Mapping, Sequence
 from math import isfinite
+
 import pandas as pd
 
 PALETA_MODELOS: tuple[str, ...] = (
