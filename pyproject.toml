@@ -21,7 +21,7 @@ requires = ["uv_build>=0.12.18,<0.13.0"]
 build-backend = "uv_build"
 
 [tool.uv.build-backend]
-module-name = ["desarrolloscrum", "data", "gui", "utils"]
+module-name = ["desarrolloscrum", "data", "gui", "models", "utils"]
 
 [tool.pytest.ini_options]
 testpaths = ["test"]
