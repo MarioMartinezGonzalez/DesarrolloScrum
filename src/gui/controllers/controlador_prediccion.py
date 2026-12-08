@@ -4,7 +4,7 @@ from typing import Any
 
 import pandas as pd
 
-from data.cargacsv import cargar_csv
+from data.carga_csv import cargar_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import preparar_serie_temporal
 from models.modelo_demanda import ModeloDemanda
@@ -38,7 +38,7 @@ class ControladorPrediccion:
             return {
                 "exito": True,
                 "mensaje": f"CSV cargado correctamente ({len(self._datos_crudos)} registros).",
-                "num_filas": int(len(self._datos_crudos)),
+                "num_filas": len(self._datos_crudos),
                 "fecha_inicio": self._datos_crudos["fecha"].min().strftime("%Y-%m-%d %H:%M"),
                 "fecha_fin": self._datos_crudos["fecha"].max().strftime("%Y-%m-%d %H:%M"),
             }
@@ -71,7 +71,7 @@ class ControladorPrediccion:
             return {
                 "exito": True,
                 "mensaje": f"Preprocesado aplicado ({metodo}). Filas resultantes: {len(self._datos_limpios)}.",
-                "num_filas": int(len(self._datos_limpios)),
+                "num_filas": len(self._datos_limpios),
             }
         except ValueError as error:
             return {"exito": False, "mensaje": str(error)}
@@ -101,7 +101,6 @@ class ControladorPrediccion:
             self._entrenamiento = entrenamiento
             self._validacion = validacion
 
-            # Entrena el diccionario de modelos ('Bosque aleatorio', 'Regresión Ridge')
             self._modelos, _ = entrenar_modelos(entrenamiento[["fecha", "demanda"]])
 
             if nombre_modelo not in self._modelos:
@@ -113,11 +112,9 @@ class ControladorPrediccion:
             self._modelo_activo = nombre_modelo
             modelo = self._modelos[nombre_modelo]
 
-            # Evaluación y obtención de predicciones en validación
             metricas_crudas = modelo.evaluar(validacion)
             predicciones_serie = modelo.predecir(validacion)
 
-            # Formateo desacoplado de pandas (tipos nativos de Python para la UI)
             metricas_formateadas = {
                 clave: round(float(valor), 4)
                 for clave, valor in metricas_crudas.items()
