@@ -1,13 +1,19 @@
+from io import BytesIO
 import json
-import threading
-from urllib.request import Request, urlopen
+from pathlib import Path
+import re
 
 import pytest
 
 from gui.controllers.controlador_prediccion import ControladorPrediccion
-from gui.views.vista_principal import crear_servidor
+from gui.views.vista_principal import crear_aplicacion
 
-CSV_VALIDO = (
+RAIZ = Path(__file__).resolve().parents[2]
+DEMANDA_MENSUAL = (
+    RAIZ / "data/Demanda/evolucion_demanda" / "Evolucion mensual de la demanda bc.csv"
+)
+
+CSV_COMPARATIVA = (
     "fecha;demanda\n"
     "2026-01-01;20000\n"
     "2026-01-02;20500\n"
@@ -16,47 +22,75 @@ CSV_VALIDO = (
     "2026-01-05;21800\n"
     "2026-01-06;22000\n"
     "2026-01-07;22300\n"
+    "2026-01-08;22100\n"
+    "2026-01-09;22600\n"
+    "2026-01-10;22900\n"
+    "2026-01-11;23100\n"
+    "2026-01-12;23400\n"
 )
 
 
+@pytest.fixture
+def cliente():
+    return crear_aplicacion().test_client()
+
+
 @pytest.mark.integration
-class TestIntegracionGraficaComparativa:
-    """Verifica el flujo completo controlador -> servidor web -> payload de gráfica."""
+def test_inicio_sin_archivo_precargado(cliente):
+    respuesta = cliente.get("/")
+    assert respuesta.status_code == 200
 
-    def test_controlador_devuelve_grafica_comparativa(self):
-        controlador = ControladorPrediccion()
-        resultado = controlador.ejecutar_prediccion(CSV_VALIDO)
 
-        assert resultado["estado"] == "ok"
-        assert "grafica_comparativa" in resultado
-        grafica = resultado["grafica_comparativa"]
-        assert len(grafica["series"]) == 4
-        assert grafica["modelos_comparados"] == [
-            "Bosque aleatorio",
-            "Regresión Ridge",
-        ]
+@pytest.mark.integration
+def test_abre_la_serie_mensual_de_ree(cliente):
+    with DEMANDA_MENSUAL.open("rb") as archivo:
+        respuesta = cliente.post("/", data={"archivo": (archivo, DEMANDA_MENSUAL.name)})
+    assert respuesta.status_code == 200
+    pagina = respuesta.get_data(as_text=True)
+    coincidencia = re.search(r'id="datos-grafica"[^>]*>(.*?)</script>', pagina)
+    assert coincidencia is not None
+    grafica = json.loads(coincidencia.group(1))
+    assert grafica["series"]
 
-    def test_endpoint_predecir_devuelve_json_con_grafica(self):
-        servidor = crear_servidor(host="127.0.0.1", puerto=0)
-        puerto = servidor.server_address[1]
-        hilo = threading.Thread(target=servidor.serve_forever, daemon=True)
-        hilo.start()
 
-        try:
-            cuerpo = json.dumps({"csv_contenido": CSV_VALIDO}).encode("utf-8")
-            peticion = Request(
-                f"http://127.0.0.1:{puerto}/api/predecir",
-                data=cuerpo,
-                headers={"Content-Type": "application/json"},
-                method="POST",
-            )
-            with urlopen(peticion, timeout=5) as respuesta:
-                assert respuesta.status == 200
-                datos = json.loads(respuesta.read().decode("utf-8"))
+@pytest.mark.integration
+def test_indica_error_en_un_csv_mal_formado(cliente):
+    archivo = BytesIO(b"fecha;demanda\n2025-01-01;50;60\n")
+    respuesta = cliente.post("/", data={"archivo": (archivo, "demanda.csv")})
+    assert respuesta.status_code == 200
+    assert "línea 2" in respuesta.get_data(as_text=True).casefold()
 
-            assert datos["estado"] == "ok"
-            assert "grafica_comparativa" in datos
-            assert len(datos["grafica_comparativa"]["series"]) == 4
-        finally:
-            servidor.shutdown()
-            servidor.server_close()
+
+@pytest.mark.integration
+def test_abre_todos_los_csv_del_repositorio(cliente):
+    rutas = sorted((RAIZ / "data").rglob("*.csv"))
+    assert rutas
+    for ruta in rutas:
+        with ruta.open("rb") as archivo:
+            respuesta = cliente.post("/", data={"archivo": (archivo, ruta.name)})
+        assert respuesta.status_code == 200
+
+
+@pytest.mark.integration
+def test_controlador_devuelve_grafica_comparativa():
+    controlador = ControladorPrediccion()
+    resultado = controlador.ejecutar_prediccion(CSV_COMPARATIVA)
+
+    assert resultado["ok"] is True
+    assert "grafica_comparativa" in resultado
+    grafica = resultado["grafica_comparativa"]
+    assert len(grafica["series"]) == 4
+    assert grafica["modelos_comparados"] == [
+        "Bosque aleatorio",
+        "Regresión Ridge",
+    ]
+
+
+@pytest.mark.integration
+def test_endpoint_predecir_devuelve_json_con_grafica(cliente):
+    respuesta = cliente.post("/api/predecir", json={"csv_contenido": CSV_COMPARATIVA})
+    assert respuesta.status_code == 200
+    datos = respuesta.get_json()
+    assert datos["ok"] is True
+    assert "grafica_comparativa" in datos
+    assert len(datos["grafica_comparativa"]["series"]) == 4
