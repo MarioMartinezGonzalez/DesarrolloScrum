@@ -6,13 +6,14 @@ from pathlib import Path
 from typing import TextIO
 
 import pandas as pd
+from sklearn.linear_model import Ridge
 
 from data.carga_csv import cargar_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import preparar_serie_temporal
 from gui.views.grafica_comparativa import construir_grafica_comparativa
 from models.modelo_demanda import ModeloDemanda
-from models.prevision import RETARDOS, entrenar_modelos, pronosticar
+from models.prevision import RETARDOS, pronosticar
 
 
 class ControladorPrediccion:
@@ -20,6 +21,7 @@ class ControladorPrediccion:
 
     def __init__(self) -> None:
         self._datos_crudos: pd.DataFrame | None = None
+        self._datos_preprocesados: pd.DataFrame | None = None
         self._entrenamiento: pd.DataFrame | None = None
         self._validacion: pd.DataFrame | None = None
         self._modelos: dict[str, ModeloDemanda] = {}
@@ -36,30 +38,69 @@ class ControladorPrediccion:
                 ruta = Path(fuente_csv)
                 if not ruta.exists():
                     return {
+                        "exito": False,
                         "ok": False,
-                        "estado": "error",
-                        "error": f"No existe el fichero: {ruta}",
+                        "mensaje": f"No existe el fichero: {ruta}",
                     }
                 datos = cargar_csv(ruta, demanda_maxima=demanda_maxima)
             else:
                 datos = cargar_csv(fuente_csv, demanda_maxima=demanda_maxima)
         except (OSError, ValueError) as error:
             return {
+                "exito": False,
                 "ok": False,
-                "estado": "error",
-                "error": str(error),
+                "mensaje": str(error),
             }
 
         self._datos_crudos = datos
+        self._datos_preprocesados = None
         self._entrenamiento = None
         self._validacion = None
         self._modelos = {}
 
         return {
+            "exito": True,
             "ok": True,
-            "estado": "ok",
-            "filas": len(datos),
+            "mensaje": "Datos cargados correctamente.",
+            "num_filas": len(datos),
             "columnas": list(datos.columns),
+        }
+
+    def preprocesar(
+        self,
+        *,
+        metodo: str = "eliminar",
+        ventana: pd.Timedelta | None = None,
+        constante: float | None = None,
+    ) -> dict[str, object]:
+        """Resuelve valores nulos sobre los datos cargados."""
+        if self._datos_crudos is None or self._datos_crudos.empty:
+            return {
+                "exito": False,
+                "ok": False,
+                "mensaje": "No hay datos cargados para preprocesar.",
+            }
+
+        try:
+            datos_limpios = preprocesar_demanda(
+                self._datos_crudos,
+                metodo=metodo,
+                ventana=ventana,
+                constante=constante,
+            )
+        except ValueError as error:
+            return {
+                "exito": False,
+                "ok": False,
+                "mensaje": str(error),
+            }
+
+        self._datos_preprocesados = datos_limpios
+        return {
+            "exito": True,
+            "ok": True,
+            "mensaje": "Preprocesado completado correctamente.",
+            "num_filas": len(datos_limpios),
         }
 
     def entrenar_y_evaluar(
@@ -70,72 +111,106 @@ class ControladorPrediccion:
         constante: float | None = None,
         retardos: Sequence[int] = RETARDOS,
         proporcion_validacion: float = 0.2,
+        nombre_modelo: str | None = None,
     ) -> dict[str, object]:
-        """Preprocesa los datos cargados, entrena los modelos y genera comparativa."""
+        """Entrena uno o varios modelos, calcula métricas y genera comparativas."""
         if self._datos_crudos is None or self._datos_crudos.empty:
             return {
+                "exito": False,
                 "ok": False,
-                "estado": "error",
-                "error": "No hay datos cargados. Carga un CSV antes de entrenar.",
+                "mensaje": "No hay datos cargados. Carga un CSV antes de entrenar.",
             }
 
-        try:
-            datos_limpios = preprocesar_demanda(
-                self._datos_crudos,
+        if self._datos_preprocesados is None:
+            res_prep = self.preprocesar(
                 metodo=metodo_nulos,
                 ventana=ventana,
                 constante=constante,
             )
+            if not res_prep.get("exito"):
+                return res_prep
+
+        assert self._datos_preprocesados is not None
+
+        try:
             entrenamiento, validacion = preparar_serie_temporal(
-                datos_limpios,
+                self._datos_preprocesados,
                 retardos=retardos,
                 proporcion_validacion=proporcion_validacion,
             )
-            modelos, _ = entrenar_modelos(entrenamiento)
+            modelos_disponibles: dict[str, ModeloDemanda] = {
+                "Bosque aleatorio": ModeloDemanda(),
+                "Regresión Ridge": ModeloDemanda(regresor=Ridge()),
+            }
+            if nombre_modelo is not None:
+                if nombre_modelo not in modelos_disponibles:
+                    return {
+                        "exito": False,
+                        "ok": False,
+                        "mensaje": f"Modelo no soportado: {nombre_modelo}",
+                    }
+                modelos_objetivo = {nombre_modelo: modelos_disponibles[nombre_modelo]}
+            else:
+                modelos_objetivo = modelos_disponibles
+
+            for modelo in modelos_objetivo.values():
+                modelo.entrenar(entrenamiento)
         except ValueError as error:
             return {
+                "exito": False,
                 "ok": False,
-                "estado": "error",
-                "error": str(error),
+                "mensaje": str(error),
             }
 
         self._entrenamiento = entrenamiento
         self._validacion = validacion
-        self._modelos = modelos
-
-        metricas: dict[str, dict[str, float]] = {}
-        predicciones: dict[str, list[float]] = {}
-        series_modelos: dict[str, dict[str, list[object]]] = {}
+        self._modelos = modelos_objetivo
 
         fechas_val = [fecha.isoformat() for fecha in validacion["fecha"]]
         demanda_real = [float(v) for v in validacion["demanda"]]
 
-        for nombre_modelo, modelo in modelos.items():
-            metricas[nombre_modelo] = modelo.evaluar(validacion)
+        metricas_por_modelo: dict[str, dict[str, float]] = {}
+        predicciones_por_modelo: dict[str, list[float]] = {}
+
+        for nombre, modelo in modelos_objetivo.items():
+            eval_raw = modelo.evaluar(validacion)
+            metricas_por_modelo[nombre] = {
+                clave.upper(): float(valor) for clave, valor in eval_raw.items()
+            }
             y_pred = pronosticar(
                 modelo,
                 entrenamiento["demanda"],
                 pasos=len(validacion),
             )
-            predicciones[nombre_modelo] = y_pred
-            series_modelos[nombre_modelo] = {
-                "fechas": fechas_val,
-                "real": demanda_real,
-                "prediccion": y_pred,
-            }
+            predicciones_por_modelo[nombre] = [float(v) for v in y_pred]
 
         grafica_comparativa = construir_grafica_comparativa(
             historico=entrenamiento[["fecha", "demanda"]],
             validacion=validacion[["fecha", "demanda"]],
-            predicciones_modelos=predicciones,
+            predicciones_modelos=predicciones_por_modelo,
+        )
+
+        modelo_principal = nombre_modelo or next(iter(modelos_objetivo))
+        serie_comparativa = {
+            "fechas": fechas_val,
+            "real": demanda_real,
+            "predicha": predicciones_por_modelo[modelo_principal],
+        }
+
+        metricas_salida: dict[str, object] = (
+            dict(metricas_por_modelo[modelo_principal])
+            if nombre_modelo is not None
+            else dict(metricas_por_modelo)
         )
 
         return {
+            "exito": True,
             "ok": True,
-            "estado": "ok",
-            "metricas": metricas,
-            "series": series_modelos,
-            "predicciones": predicciones,
+            "mensaje": "Entrenamiento y evaluación completados.",
+            "modelo": modelo_principal,
+            "metricas": metricas_salida,
+            "serie_comparativa": serie_comparativa,
+            "predicciones": predicciones_por_modelo,
             "grafica_comparativa": grafica_comparativa,
         }
 
@@ -148,16 +223,16 @@ class ControladorPrediccion:
         """Genera un pronóstico futuro de N pasos con los modelos ya entrenados."""
         if not self._modelos or self._entrenamiento is None:
             return {
+                "exito": False,
                 "ok": False,
-                "estado": "error",
-                "error": "No hay ningún modelo entrenado para generar pronósticos.",
+                "mensaje": "No hay ningún modelo entrenado para generar pronósticos.",
             }
 
         if pasos < 1:
             return {
+                "exito": False,
                 "ok": False,
-                "estado": "error",
-                "error": "El número de pasos debe ser al menos 1.",
+                "mensaje": "El número de pasos debe ser al menos 1.",
             }
 
         modelos_objetivo = (
@@ -180,8 +255,9 @@ class ControladorPrediccion:
             pronosticos[nombre] = pronosticar(modelo, serie_base, pasos=pasos)
 
         return {
+            "exito": True,
             "ok": True,
-            "estado": "ok",
+            "mensaje": "Pronóstico generado correctamente.",
             "pasos": pasos,
             "pronosticos": pronosticos,
         }
@@ -196,13 +272,13 @@ class ControladorPrediccion:
         retardos: Sequence[int] = RETARDOS,
         proporcion_validacion: float = 0.2,
     ) -> dict[str, object]:
-        """Atajo de alto nivel que carga, entrena, evalúa y devuelve la comparativa."""
+        """Atajo de alto nivel que carga, preprocesa, entrena y devuelve comparativa."""
         fuente: str | Path | TextIO = fuente_csv
         if isinstance(fuente_csv, str) and not Path(fuente_csv).exists():
             fuente = StringIO(fuente_csv)
 
         res_carga = self.cargar_datos(fuente)
-        if not res_carga.get("ok"):
+        if not res_carga.get("exito"):
             return res_carga
 
         return self.entrenar_y_evaluar(
