@@ -1,7 +1,7 @@
 import pandas as pd
 import pytest
 
-from src.gui.views.grafica_comparativa import construir_grafica_comparativa
+from gui.views.grafica_comparativa import construir_grafica_comparativa
 
 
 @pytest.fixture
@@ -49,7 +49,7 @@ class TestGraficaComparativa:
         assert len(resultado["eje_x"]) == 5
 
     def test_funciona_sin_historico(self, series_ejemplo):
-        _, validacion, predicciones = series_ejemplo
+        _, validacion, _ = series_ejemplo
         historico_vacio = pd.DataFrame(columns=["fecha", "demanda"])
 
         resultado = construir_grafica_comparativa(
