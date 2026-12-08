@@ -1,10 +1,11 @@
 """Aplicación web Flask para visualizar series de REE y comparar predicciones."""
 
-from io import StringIO
 import json
+from io import StringIO
 from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
+from jinja2 import TemplateNotFound
 
 from data.carga_csv import cargar_csv, leer_tabla_csv
 from data.preprocesado import preprocesar_demanda
@@ -69,7 +70,7 @@ def crear_aplicacion() -> Flask:
             metodo_nulos=metodo_nulos,
             proporcion_validacion=proporcion,
         )
-        codigo = 200 if resultado.get("ok") else 400
+        codigo = 200 if resultado.get("exito") else 400
         return jsonify(resultado), codigo
 
     return app
@@ -85,19 +86,19 @@ def _procesar_para_visor(contenido_csv: str) -> dict[str, object]:
             [fila.fecha.isoformat(), str(fila.demanda)]
             for fila in serie_limpia.itertuples(index=False)
         ]
-        return preparar_grafica(cabecera, filas, {})
+        return preparar_grafica(cabecera, filas)
     except ValueError as error_demanda:
         if "columnas obligatorias" not in str(error_demanda).casefold():
             raise
-        cabecera, filas, metadatos = leer_tabla_csv(StringIO(contenido_csv))
-        return preparar_grafica(cabecera, filas, metadatos)
+        cabecera, filas, _ = leer_tabla_csv(StringIO(contenido_csv))
+        return preparar_grafica(cabecera, filas)
 
 
 def _intentar_comparativa(contenido_csv: str) -> dict[str, object] | None:
     """Genera la comparativa de modelos si el CSV tiene suficientes observaciones."""
     controlador = ControladorPrediccion()
     resultado = controlador.ejecutar_prediccion(contenido_csv)
-    if resultado.get("ok"):
+    if resultado.get("exito"):
         return resultado.get("grafica_comparativa")  # type: ignore[return-value]
     return None
 
@@ -118,7 +119,7 @@ def _renderizar_pagina(
             comparativa=json_comparativa,
             error=error,
         )
-    except Exception:
+    except TemplateNotFound:
         html = ""
 
     if 'id="datos-grafica"' not in html:
