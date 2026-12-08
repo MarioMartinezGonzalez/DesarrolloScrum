@@ -82,9 +82,11 @@ def construir_grafica_comparativa(
         )
 
     eje_x = fechas_hist + fechas_val
-    todos_valores = valores_hist + valores_val + [
-        float(v) for preds in predicciones_modelos.values() for v in preds
-    ]
+    todos_valores = (
+        valores_hist
+        + valores_val
+        + [float(v) for preds in predicciones_modelos.values() for v in preds]
+    )
 
     return {
         "titulo": titulo,
