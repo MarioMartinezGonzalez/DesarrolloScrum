@@ -61,7 +61,7 @@ def test_flujo_completo_devuelve_metricas_y_series_desacopladas(
     assert res_prep["exito"] is True
 
     res_eval = controlador.entrenar_y_evaluar(
-        retardos=(1, 2),
+        retardos=(1, 2, 3),
         proporcion_validacion=0.25,
         nombre_modelo=nombre_modelo,
     )
