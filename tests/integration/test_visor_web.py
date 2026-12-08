@@ -1,7 +1,7 @@
-from io import BytesIO
 import json
-from pathlib import Path
 import re
+from io import BytesIO
+from pathlib import Path
 
 import pytest
 
@@ -76,7 +76,7 @@ def test_controlador_devuelve_grafica_comparativa():
     controlador = ControladorPrediccion()
     resultado = controlador.ejecutar_prediccion(CSV_COMPARATIVA)
 
-    assert resultado["ok"] is True
+    assert resultado["exito"] is True
     assert "grafica_comparativa" in resultado
     grafica = resultado["grafica_comparativa"]
     assert len(grafica["series"]) == 4
@@ -91,6 +91,6 @@ def test_endpoint_predecir_devuelve_json_con_grafica(cliente):
     respuesta = cliente.post("/api/predecir", json={"csv_contenido": CSV_COMPARATIVA})
     assert respuesta.status_code == 200
     datos = respuesta.get_json()
-    assert datos["ok"] is True
+    assert datos["exito"] is True
     assert "grafica_comparativa" in datos
     assert len(datos["grafica_comparativa"]["series"]) == 4
