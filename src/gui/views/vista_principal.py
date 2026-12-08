@@ -1,8 +1,8 @@
 """Servidor HTTP ligero para servir la interfaz web y el endpoint de predicción."""
 
+import json
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-import json
 from pathlib import Path
 
 from gui.controllers.controlador_prediccion import ControladorPrediccion
