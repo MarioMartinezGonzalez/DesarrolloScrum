@@ -6,7 +6,7 @@ import pandas as pd
 
 from data.cargacsv import cargar_csv
 from data.preprocesado import preprocesar_demanda
-from data.serietemporal import preparar_serie_temporal
+from data.serie_temporal import preparar_serie_temporal
 from models.modelo_demanda import ModeloDemanda
 from models.prevision import RETARDOS, entrenar_modelos, pronosticar
 
