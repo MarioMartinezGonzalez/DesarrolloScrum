@@ -1,99 +1,82 @@
-from io import StringIO
+"""Servidor HTTP ligero para servir la interfaz web y el endpoint de predicción."""
+
+from http import HTTPStatus
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import json
 from pathlib import Path
 
-from flask import Flask, render_template, request
+from gui.controllers.controlador_prediccion import ControladorPrediccion
 
-from data.carga_csv import COLUMNAS_DEMANDA, COLUMNAS_FECHA, cargar_csv, leer_tabla_csv
-
-from .graficas import numero_csv, preparar_grafica
-
-LIMITE_CSV = 8 * 1024 * 1024
-FILAS_VISTA_PREVIA = 50
+DIRECTORIO_VIEWS = Path(__file__).resolve().parent
+RUTA_HTML = DIRECTORIO_VIEWS / "templates" / "visor.html"
+RUTA_JS = DIRECTORIO_VIEWS / "static" / "visor.js"
+RUTA_CSS = DIRECTORIO_VIEWS / "static" / "visor.css"
 
 
-def crear_aplicacion() -> Flask:
-    """Devuelve la aplicación web local para abrir y explorar CSV."""
-    app = Flask(__name__)
-    app.config.update(
-        MAX_CONTENT_LENGTH=LIMITE_CSV, TRUSTED_HOSTS=["127.0.0.1", "localhost"]
-    )
-    app.add_template_filter(_formato_celda, "formato_celda")
+class ManejadorVisorWeb(BaseHTTPRequestHandler):
+    """Gestiona peticiones GET de activos estáticos y POST de predicción."""
 
-    @app.get("/")
-    def inicio():
-        return render_template("visor.html", resumen=None)
+    controlador = ControladorPrediccion()
 
-    @app.post("/")
-    def abrir_csv():
-        archivo = request.files.get("archivo")
-        nombre = (
-            (archivo.filename or "").replace("\\", "/").rsplit("/", 1)[-1]
-            if archivo
-            else ""
-        )
-        if not nombre or Path(nombre).suffix.lower() != ".csv":
-            return render_template(
-                "visor.html", resumen=None, error="Selecciona un archivo CSV."
-            ), 400
+    def do_GET(self) -> None:
+        if self.path in ("/", "/index.html"):
+            self._enviar_archivo(RUTA_HTML, "text/html; charset=utf-8")
+        elif self.path == "/static/visor.js":
+            self._enviar_archivo(RUTA_JS, "application/javascript; charset=utf-8")
+        elif self.path == "/static/visor.css":
+            self._enviar_archivo(RUTA_CSS, "text/css; charset=utf-8")
+        else:
+            self.send_error(HTTPStatus.NOT_FOUND, "Recurso no encontrado")
+
+    def do_POST(self) -> None:
+        if self.path != "/api/predecir":
+            self.send_error(HTTPStatus.NOT_FOUND, "Endpoint no encontrado")
+            return
+
+        longitud = int(self.headers.get("Content-Length", "0"))
+        cuerpo = self.rfile.read(longitud).decode("utf-8")
+
         try:
-            resumen = _resumir_csv(nombre, archivo.read().decode("utf-8-sig"))
-        except UnicodeDecodeError:
-            return render_template(
-                "visor.html",
-                resumen=None,
-                error="Guarda el CSV en UTF-8 e inténtalo de nuevo.",
-            ), 400
-        except ValueError as error:
-            return render_template("visor.html", resumen=None, error=str(error)), 400
-        return render_template("visor.html", resumen=resumen)
+            datos_peticion = json.loads(cuerpo) if cuerpo else {}
+            contenido_csv = datos_peticion.get("csv_contenido", "")
+            metodo_nulos = datos_peticion.get("metodo_nulos", "eliminar")
+            proporcion = float(datos_peticion.get("proporcion_validacion", 0.2))
 
-    @app.errorhandler(413)
-    def archivo_grande(_):
-        return render_template(
-            "visor.html", resumen=None, error="El CSV supera el límite de 8 MB."
-        ), 413
+            resultado = self.controlador.ejecutar_prediccion(
+                contenido_csv,
+                metodo_nulos=metodo_nulos,
+                proporcion_validacion=proporcion,
+            )
+            self._enviar_json(HTTPStatus.OK, resultado)
+        except (ValueError, RuntimeError, json.JSONDecodeError) as error:
+            self._enviar_json(
+                HTTPStatus.BAD_REQUEST,
+                {"estado": "error", "mensaje": str(error)},
+            )
 
-    return app
+    def _enviar_archivo(self, ruta: Path, tipo_contenido: str) -> None:
+        if not ruta.exists():
+            self.send_error(HTTPStatus.NOT_FOUND, f"No existe {ruta.name}")
+            return
+        contenido = ruta.read_bytes()
+        self.send_response(HTTPStatus.OK)
+        self.send_header("Content-Type", tipo_contenido)
+        self.send_header("Content-Length", str(len(contenido)))
+        self.end_headers()
+        self.wfile.write(contenido)
 
+    def _enviar_json(self, estado: HTTPStatus, payload: dict[str, object]) -> None:
+        datos = json.dumps(payload, ensure_ascii=False).encode("utf-8")
+        self.send_response(estado)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(datos)))
+        self.end_headers()
+        self.wfile.write(datos)
 
-def _resumir_csv(nombre: str, texto: str) -> dict:
-    flujo = StringIO(texto, newline="")
-    cabecera, filas, metadatos = leer_tabla_csv(flujo)
-    nombres = {campo.casefold() for campo in cabecera}
-    unidad = metadatos.get("magnitud") or metadatos.get("magnitudes", "")
-    periodo = ""
-    descartadas = 0
-    if nombres & COLUMNAS_FECHA and nombres & COLUMNAS_DEMANDA:
-        flujo.seek(0)
-        datos = cargar_csv(flujo)
-        descartadas = len(filas) - len(datos)
-        fechas = datos["fecha"]
-        periodo = f"{fechas.min():%d/%m/%Y} – {fechas.max():%d/%m/%Y}"
-        cabecera = ["Fecha", "Demanda"]
-        filas = list(zip(fechas.dt.strftime("%Y-%m-%d"), datos["demanda"]))
-
-    grafica, columnas_numericas = preparar_grafica(cabecera, filas)
-
-    return {
-        "titulo": metadatos.get("título") or Path(nombre).stem,
-        "archivo": nombre,
-        "periodo": periodo
-        or (str(filas[0][0]) if len(filas) == 1 else f"{filas[0][0]} – {filas[-1][0]}"),
-        "es_periodo": bool(periodo)
-        or all(len(str(fila[0])) == 4 and str(fila[0]).isdecimal() for fila in filas),
-        "unidad": unidad,
-        "registros": len(filas),
-        "descartadas": descartadas,
-        "faltantes": sum(not str(celda).strip() for fila in filas for celda in fila),
-        "cabecera": cabecera,
-        "columnas_numericas": columnas_numericas,
-        "filas": filas[:FILAS_VISTA_PREVIA],
-        "grafica": grafica,
-    }
+    def log_message(self, format: str, *args: object) -> None:
+        """Silencia logs por consola durante ejecución y tests."""
 
 
-def _formato_celda(celda: str | float) -> str:
-    valor = numero_csv(celda)
-    if valor is None:
-        return str(celda)
-    return f"{valor:,.6f}".rstrip("0").rstrip(".").translate(str.maketrans(",.", ".,"))
+def crear_servidor(host: str = "127.0.0.1", puerto: int = 8000) -> ThreadingHTTPServer:
+    """Instancia el servidor web listo para arrancar."""
+    return ThreadingHTTPServer((host, puerto), ManejadorVisorWeb)
