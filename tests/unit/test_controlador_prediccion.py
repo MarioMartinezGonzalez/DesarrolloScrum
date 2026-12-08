@@ -10,8 +10,18 @@ def _crear_csv_valido(tmp_path: Path) -> Path:
     archivo_csv = tmp_path / "demanda_prueba.csv"
     lineas = ["fecha;demanda"]
     valores = [
-        21000.0, 20500.0, 20100.0, 19800.0, 20200.0, 21500.0,
-        23400.0, 25100.0, 26300.0, 26800.0, 26500.0, 25900.0,
+        21000.0,
+        20500.0,
+        20100.0,
+        19800.0,
+        20200.0,
+        21500.0,
+        23400.0,
+        25100.0,
+        26300.0,
+        26800.0,
+        26500.0,
+        25900.0,
     ]
     for hora, demanda in enumerate(valores):
         lineas.append(f"2026-01-10 {hora:02d}:00:00;{demanda}")
