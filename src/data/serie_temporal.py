@@ -64,3 +64,32 @@ def preparar_serie_temporal(
     entrenamiento = utilizables.iloc[:corte].reset_index(drop=True)
     validacion = utilizables.iloc[corte:].reset_index(drop=True)
     return entrenamiento, validacion
+
+
+def separar_ventanas(
+    datos: pd.DataFrame,
+    duracion_entrenamiento: pd.DateOffset,
+    duracion_test: pd.DateOffset,
+    fechas_csv: pd.Series,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Divide la serie limpia en dos ventanas consecutivas ancladas al final del CSV."""
+    fechas = pd.DatetimeIndex(fechas_csv.sort_values())
+    if len(fechas) < 2:
+        raise ValueError("Se necesitan al menos dos fechas para separar la serie.")
+
+    with pd.option_context("future.infer_freq_returns_offset", True):
+        frecuencia = pd.infer_freq(fechas) if len(fechas) >= 3 else None
+    paso = frecuencia if frecuencia else (fechas[1:] - fechas[:-1]).min()
+    fin = fechas[-1]
+    corte = fin - duracion_test
+    inicio = corte - duracion_entrenamiento
+    if not inicio < corte < fin:
+        raise ValueError("Las ventanas deben tener una duración positiva.")
+    entrenamiento = datos.loc[datos["fecha"].gt(inicio) & datos["fecha"].le(corte)]
+    test = datos.loc[datos["fecha"].gt(corte) & datos["fecha"].le(fin)]
+    if fechas[0] > inicio + paso or entrenamiento.empty or test.empty:
+        raise ValueError(
+            "El CSV no cubre ambas ventanas o una quedó sin datos. "
+            "Reduce las duraciones o carga un CSV con más historial."
+        )
+    return entrenamiento, test

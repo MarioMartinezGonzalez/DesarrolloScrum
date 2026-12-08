@@ -1,4 +1,5 @@
 import pandas as pd
+from sklearn.base import RegressorMixin
 from sklearn.ensemble import RandomForestRegressor
 
 from utils.metricas import calcular_metricas
@@ -7,10 +8,18 @@ from utils.metricas import calcular_metricas
 class ModeloDemanda:
     """Modelo predictivo de demanda eléctrica basado en retardos temporales."""
 
-    def __init__(self, n_estimators: int = 100, random_state: int = 42) -> None:
-        self.modelo = RandomForestRegressor(
-            n_estimators=n_estimators, random_state=random_state
-        )
+    def __init__(
+        self,
+        n_estimators: int = 100,
+        random_state: int = 42,
+        *,
+        regresor: RegressorMixin | None = None,
+    ) -> None:
+        self.modelo = regresor
+        if self.modelo is None:
+            self.modelo = RandomForestRegressor(
+                n_estimators=n_estimators, random_state=random_state
+            )
         self.columnas_caracteristicas: list[str] = []
         self._entrenado = False
 

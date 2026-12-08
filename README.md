@@ -12,12 +12,25 @@ uv run desarrolloscrum
 uv run desarrolloscrum --version
 ```
 
-El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit-learn` para los modelos y `matplotlib` para los gráficos. `uv.lock` fija las versiones que instala el equipo.
+El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit-learn` para los modelos, `matplotlib` para los gráficos y `Flask` para el visor web. `uv.lock` fija las versiones que instala el equipo.
 
 ## Cargar un CSV
 
-`uv run desarrolloscrum` abre el visualizador en una sesión gráfica con Tkinter. Pulsa **Abrir CSV…** y selecciona, por ejemplo, `data/Demanda/evolucion_demanda/Evolucion mensual de la demanda bc.csv`. La ventana muestra el nombre del archivo, cuántas observaciones válidas se cargaron y el periodo cubierto. Si falla la carga, muestra el motivo.
+`uv run desarrolloscrum` inicia el visor web en `http://127.0.0.1:8765`. Ábrelo en el navegador desde el mismo equipo y pulsa **Abrir CSV** para consultar las columnas, la gráfica y las primeras filas. El visor usa líneas para series temporales y barras para categorías. El selector **Gráfica** permite ver la distribución de la serie en un histograma o un diagrama de caja cuando hay suficientes observaciones.
 
 ## Preparación de datos de demanda
 
 `data.carga_csv.cargar_csv()` carga y limpia un CSV de demanda. Su resultado se puede pasar a `data.serie_temporal.preparar_serie_temporal()`, que genera los retardos de demanda y devuelve el entrenamiento y la validación en orden cronológico. Por defecto utiliza las tres observaciones anteriores y reserva el 20 % de las filas utilizables más recientes para validación.
+
+## Entrenar y evaluar modelos desde la consola
+
+```bash
+uv run desarrolloscrum prevision "data/Demanda/evolucion_demanda/Evolucion mensual de la demanda bc.csv"
+```
+
+El comando muestra las primeras filas de fecha y demanda real e indica cuántas celdas están vacías o contienen un valor inválido. Si las hay, elige entre eliminar filas, rellenar con la media o la mediana de una ventana previa en horas o días, o introducir una constante. La consola solicita confirmación y permite cambiar la opción si falla el preprocesado.
+
+Indica la duración de las ventanas de entrenamiento y test, por ejemplo, `12 meses` y `6 meses`. El test termina en la última fecha del CSV y el entrenamiento lo precede. Los algoritmos usan las tres observaciones anteriores como retardos. Dentro de la ventana de test usan sus propias predicciones para avanzar y calculan el MAE y el RMSE frente a la demanda real observada, en las unidades del CSV.
+
+- **scikit-learn** ofrece una interfaz de entrenamiento y predicción común a Ridge y al bosque aleatorio. Ridge ajusta una relación lineal regularizada. El bosque agrega árboles para capturar relaciones no lineales. Para usar estos modelos con una serie temporal hay que construir los retardos y controlar el orden de las particiones. [Ridge](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.Ridge.html) · [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html)
+- **statsmodels** permite modelar directamente la dependencia temporal con ARIMA y sus variantes estacionales. Requiere elegir el orden autorregresivo, la diferenciación y el orden de medias móviles. Se consideró como alternativa estadística. Los dos modelos de esta prueba de concepto usan scikit-learn. [ARIMA](https://www.statsmodels.org/stable/generated/statsmodels.tsa.arima.model.ARIMA.html)

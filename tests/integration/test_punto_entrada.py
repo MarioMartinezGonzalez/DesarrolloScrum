@@ -1,4 +1,5 @@
 from importlib.metadata import distribution
+from unittest.mock import Mock
 
 import pytest
 
@@ -25,16 +26,14 @@ def test_punto_de_entrada_instalado(monkeypatch, capsys):
 
 
 @pytest.mark.integration
-def test_punto_de_entrada_abre_la_vista(monkeypatch):
+def test_punto_de_entrada_inicia_el_visor_local(monkeypatch):
     from desarrolloscrum import main
     from gui.views import vista_principal
 
-    llamadas = []
-    monkeypatch.setattr("sys.argv", ["desarrolloscrum"])
-    monkeypatch.setattr(
-        vista_principal, "abrir_vista_principal", lambda: llamadas.append(True)
-    )
+    aplicacion = Mock()
+    monkeypatch.setattr("sys.argv", ["desarrolloscrum", "--port", "8766"])
+    monkeypatch.setattr(vista_principal, "crear_aplicacion", lambda: aplicacion)
 
     main()
 
-    assert llamadas == [True]
+    aplicacion.run.assert_called_once_with(host="127.0.0.1", port=8766)
