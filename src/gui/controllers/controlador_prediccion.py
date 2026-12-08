@@ -10,7 +10,6 @@ import pandas as pd
 from data.carga_csv import cargar_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import preparar_serie_temporal
-from gui.views.componente_metricas import construir_resumen_metricas
 from gui.views.grafica_comparativa import construir_grafica_comparativa
 from models.prevision import entrenar_modelos, pronosticar
 
@@ -56,7 +55,6 @@ class ControladorPrediccion:
             predicciones_modelos[nombre_modelo] = y_pred
             metricas_modelos[nombre_modelo] = modelo.evaluar(validacion)
 
-        resumen_metricas = construir_resumen_metricas(metricas_modelos)
         grafica_comparativa = construir_grafica_comparativa(
             historico=entrenamiento[["fecha", "demanda"]],
             validacion=validacion[["fecha", "demanda"]],
@@ -67,7 +65,7 @@ class ControladorPrediccion:
             "estado": "ok",
             "total_entrenamiento": len(entrenamiento),
             "total_validacion": len(validacion),
-            "metricas": resumen_metricas,
+            "metricas": metricas_modelos,
             "grafica_comparativa": grafica_comparativa,
         }
 
