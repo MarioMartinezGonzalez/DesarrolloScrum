@@ -1,5 +1,6 @@
 import sys
 
+import pandas as pd
 import pytest
 
 from desarrolloscrum import main
@@ -34,3 +35,126 @@ def test_consola_reintenta_preprocesado_y_evalua_ambos_modelos(
     for modelo in ("Bosque aleatorio", "Regresión Ridge"):
         assert f"{modelo} | Entrenamiento: MAE" in salida
         assert f"{modelo} | Test: MAE" in salida
+
+
+def _escribir_demanda(ruta, dias: int = 400, nulo_en: int | None = None):
+    fechas = pd.date_range("2025-01-01", periods=dias, freq="D")
+    lineas = ["fecha;demanda"]
+    for indice, fecha in enumerate(fechas):
+        if indice == nulo_en:
+            lineas.append(f"{fecha:%Y-%m-%d};")
+        else:
+            lineas.append(
+                f"{fecha:%Y-%m-%d};{100 + (indice % 7) * 5 + indice * 0.1:.1f}"
+            )
+    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+
+@pytest.mark.integration
+def test_consola_no_interactiva_no_pide_respuestas(tmp_path, monkeypatch, capsys):
+    csv = tmp_path / "demanda.csv"
+    _escribir_demanda(csv)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "desarrolloscrum",
+            "prevision",
+            str(csv),
+            "--entrenamiento",
+            "5 meses",
+            "--test",
+            "1 mes",
+        ],
+    )
+
+    def _prohibido(_):
+        raise AssertionError("la consola no debe pedir respuestas")
+
+    monkeypatch.setattr("builtins.input", _prohibido)
+
+    main()
+
+    salida = capsys.readouterr().out
+    assert "400 filas" in salida
+    assert "Preprocesado (eliminar): 400 filas" in salida
+    assert "Entrenamiento:" in salida and "Test:" in salida
+    assert "Modelo" in salida and "MAPE" in salida
+    for modelo in ("Bosque aleatorio", "Regresión Ridge"):
+        assert modelo in salida
+
+
+@pytest.mark.integration
+def test_consola_no_interactiva_rellena_nulos(tmp_path, monkeypatch, capsys):
+    csv = tmp_path / "demanda.csv"
+    _escribir_demanda(csv, nulo_en=10)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "desarrolloscrum",
+            "prevision",
+            str(csv),
+            "--entrenamiento",
+            "5 meses",
+            "--test",
+            "1 mes",
+            "--nulos",
+            "media",
+            "--ventana",
+            "7 días",
+        ],
+    )
+
+    def _prohibido(_):
+        raise AssertionError("la consola no debe pedir respuestas")
+
+    monkeypatch.setattr("builtins.input", _prohibido)
+
+    main()
+
+    salida = capsys.readouterr().out
+    assert "1 nulos" in salida
+    assert "Preprocesado (media): 400 filas" in salida
+
+
+@pytest.mark.integration
+def test_consola_no_interactiva_valida_las_opciones(tmp_path, monkeypatch, capsys):
+    csv = tmp_path / "demanda.csv"
+    _escribir_demanda(csv)
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        [
+            "desarrolloscrum",
+            "prevision",
+            str(csv),
+            "--entrenamiento",
+            "5 meses",
+            "--test",
+            "1 mes",
+            "--nulos",
+            "media",
+        ],
+    )
+
+    with pytest.raises(SystemExit) as salida:
+        main()
+
+    assert salida.value.code == 1
+    assert "--ventana" in capsys.readouterr().err
+
+
+@pytest.mark.integration
+def test_exige_entrenamiento_y_test_juntos(monkeypatch, capsys):
+    monkeypatch.setattr(
+        sys,
+        "argv",
+        ["desarrolloscrum", "prevision", "demanda.csv", "--entrenamiento", "1 mes"],
+    )
+
+    with pytest.raises(SystemExit) as salida:
+        main()
+
+    assert salida.value.code == 2
+    assert "--test" in capsys.readouterr().err

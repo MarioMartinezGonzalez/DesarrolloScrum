@@ -6,6 +6,12 @@ import pandas as pd
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import separar_ventanas
+from gui.controllers.controlador_prevision import (
+    ControladorPrevision,
+    formatear_metricas,
+    interpretar_duracion,
+    interpretar_ventana,
+)
 from models.prevision import entrenar_modelos, errores, pronosticar
 
 UNIDADES = {
@@ -116,3 +122,59 @@ def ejecutar_prevision(ruta: Path) -> None:
         print(
             f"{nombre} | Test: {errores(observadas[evaluables], prediccion_test[evaluables])}"
         )
+
+
+def _validar_opciones(
+    metodo: str,
+    ventana: pd.Timedelta | None,
+    constante: float | None,
+) -> None:
+    if metodo not in ("eliminar", "media", "mediana", "constante"):
+        raise ValueError("Elige eliminar, media, mediana o constante para los nulos.")
+    if metodo in ("media", "mediana"):
+        if ventana is None:
+            raise ValueError(
+                "Indica --ventana (p. ej. «7 días») para media o mediana móvil."
+            )
+        if constante is not None:
+            raise ValueError("--constante solo se usa con el método constante.")
+    elif metodo == "constante":
+        if constante is None:
+            raise ValueError("Indica --constante para rellenar la demanda.")
+        if ventana is not None:
+            raise ValueError("--ventana solo se usa con media o mediana móvil.")
+    elif ventana is not None or constante is not None:
+        raise ValueError(
+            "--ventana y --constante requieren media, mediana o constante."
+        )
+
+
+def ejecutar_prevision_no_interactiva(
+    ruta: Path,
+    *,
+    entrenamiento: str,
+    test: str,
+    metodo: str = "eliminar",
+    ventana: str | None = None,
+    constante: float | None = None,
+) -> None:
+    """Ejecuta el flujo completo sin preguntas, apto para scripts."""
+    duracion_entrenamiento = interpretar_duracion(entrenamiento)
+    duracion_test = interpretar_duracion(test)
+    ventana_previa = interpretar_ventana(ventana) if ventana is not None else None
+    _validar_opciones(metodo, ventana_previa, constante)
+
+    controlador = ControladorPrevision()
+    resumen = controlador.cargar(ruta)
+    print(
+        f"CSV: {ruta} · {resumen.filas} filas · {resumen.nulos} nulos · "
+        f"{resumen.inicio:%d/%m/%Y} – {resumen.fin:%d/%m/%Y}"
+    )
+    filas = controlador.preprocesar(metodo, ventana=ventana_previa, constante=constante)
+    resultado = controlador.ejecutar(duracion_entrenamiento, duracion_test)
+    print(
+        f"Preprocesado ({metodo}): {filas} filas · "
+        f"Entrenamiento: {len(resultado.entrenamiento)} · "
+        f"Test: {len(resultado.test)}"
+    )
+    print(formatear_metricas(resultado))

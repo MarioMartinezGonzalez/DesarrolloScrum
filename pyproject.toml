@@ -8,6 +8,7 @@ authors = [
 ]
 requires-python = ">=3.13"
 dependencies = [
+    "customtkinter>=5.2.2",
     "flask>=3.1,<4",
     "matplotlib>=3.11.2",
     "pandas>=3.1.2",
