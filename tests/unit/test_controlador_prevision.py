@@ -38,8 +38,8 @@ def test_flujo_completo_devuelve_predicciones_y_metricas(tmp_path):
     )
 
     assert set(resultado.predicciones) == {
-        "Bosque aleatorio",
-        "Regresión Ridge",
+        "Random Forest",
+        "Regresión lineal",
     }
     assert len(resultado.test) == len(resultado.observadas)
     for serie in resultado.predicciones.values():
@@ -104,7 +104,7 @@ def test_formatear_metricas_incluye_cabecera_y_ambas_fases():
         observadas=pd.Series(dtype="float64"),
         predicciones={},
         metricas={
-            "Regresión Ridge": {
+            "Regresión lineal": {
                 "Entrenamiento": {"MAE": 1.0, "RMSE": 2.0, "MAPE": 3.0, "R2": 0.9},
                 "Test": {"MAE": 4.0, "RMSE": 5.0, "MAPE": 6.0, "R2": 0.8},
             }
@@ -114,6 +114,6 @@ def test_formatear_metricas_incluye_cabecera_y_ambas_fases():
     lineas = formatear_metricas(resultado).splitlines()
 
     assert lineas[0].startswith("Modelo")
-    assert "Regresión Ridge" in lineas[1] and "Entrenamiento" in lineas[1]
+    assert "Regresión lineal" in lineas[1] and "Entrenamiento" in lineas[1]
     assert "Test" in lineas[2]
     assert len(lineas) == 3

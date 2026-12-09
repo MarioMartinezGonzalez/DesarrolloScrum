@@ -2,6 +2,7 @@ from io import StringIO
 from math import isfinite
 from pathlib import Path
 
+import pandas as pd
 from flask import Flask, jsonify, render_template, request
 
 from data.carga_csv import (
@@ -16,6 +17,7 @@ from gui.controllers.controlador_prediccion import (
     comparar_demanda,
 )
 from models.prevision import MODELOS_DEMANDA
+from models.prevision_estacional import SEMANA
 
 from .graficas import numero_csv, preparar_grafica
 
@@ -76,10 +78,21 @@ def crear_aplicacion() -> Flask:
         contenido = peticion.get("csv_contenido")
         metodo = peticion.get("metodo_nulos", "eliminar")
         nombre_modelo = peticion.get("nombre_modelo")
+        horas = peticion.get("horizonte_horas")
         if not isinstance(contenido, str) or not contenido.strip():
             return jsonify(exito=False, mensaje="Selecciona un archivo CSV."), 400
         if metodo not in ("eliminar", "constante"):
             return jsonify(exito=False, mensaje="Método de preprocesado inválido."), 400
+        horizonte = None
+        if horas is not None:
+            if type(horas) is not int or not 1 <= horas <= SEMANA / pd.Timedelta(
+                hours=1
+            ):
+                return jsonify(
+                    exito=False,
+                    mensaje="Elige un horizonte entre una hora y siete días.",
+                ), 400
+            horizonte = pd.Timedelta(hours=horas)
         try:
             proporcion = float(peticion.get("proporcion_validacion", 0.2))
             if not isfinite(proporcion) or not 0 < proporcion < 1:
@@ -90,7 +103,7 @@ def crear_aplicacion() -> Flask:
             ), 400
 
         flujo = StringIO(contenido.removeprefix("\ufeff"), newline="")
-        if nombre_modelo is not None:
+        if nombre_modelo is not None or horizonte is not None:
             if (
                 not isinstance(nombre_modelo, str)
                 or nombre_modelo not in MODELOS_DEMANDA
@@ -105,6 +118,7 @@ def crear_aplicacion() -> Flask:
                         nombre_modelo=nombre_modelo,
                         metodo_nulos=metodo,
                         proporcion_validacion=proporcion,
+                        horizonte=horizonte,
                     )
                 )
             except ValueError as error:

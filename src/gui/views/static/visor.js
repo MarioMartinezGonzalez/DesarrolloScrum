@@ -1,22 +1,38 @@
 const formulario = document.querySelector("#carga");
 const archivo = formulario.elements.archivo;
 const vistaPrevia = document.querySelector("#vista-previa");
+const estadoCarga = document.querySelector("#estado-carga");
 const panelPrevision = document.querySelector("#panel-prevision");
 const botonPredecir = document.querySelector("#btn-predecir");
 const estado = document.querySelector("#mensaje-estado");
-const metricas = document.querySelector("#panel-metricas");
+const metricas = document.querySelector("#panel-metricas tbody");
+const enlaceResultados = document.querySelector("#enlace-resultados");
+const detalleEjecucion = document.querySelector("#detalle-ejecucion");
 const resultado = document.querySelector("#resultado-prevision");
+const horizonte = document.querySelector("#horizonte");
+const unidadHorizonte = document.querySelector("#unidad-horizonte");
 const formato = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
+const formatoError = new Intl.NumberFormat("es-ES", {
+    minimumFractionDigits: 2, maximumFractionDigits: 2,
+});
 let observadorGrafica;
 let peticionVista;
+let peticionPrevision;
 const graficasDemanda = [...resultado.querySelectorAll("[data-serie-demanda]")];
 const serieDemanda = {
-    real: "#166b54",
-    programada: "#355f9c",
-    prevista: "#9b491e",
+    real: "--real",
+    programada: "--programada",
+    prevista: "--prevista",
+    referencia_semanal: "--referencia",
 };
 const fechaCorta = new Intl.DateTimeFormat("es-ES", {
     timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+});
+const soloHora = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "UTC", hour: "2-digit", minute: "2-digit",
+});
+const soloDia = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "UTC", day: "2-digit", month: "2-digit",
 });
 const fechaCompleta = new Intl.DateTimeFormat("es-ES", {
     timeZone: "UTC", dateStyle: "short", timeStyle: "short",
@@ -29,18 +45,24 @@ const datosAgrupados = new Map();
 
 archivo.addEventListener("change", async () => {
     peticionVista?.abort();
+    peticionPrevision?.abort();
     panelPrevision.hidden = true;
     resultado.hidden = true;
+    enlaceResultados.hidden = true;
     metricas.replaceChildren();
     estado.textContent = "";
+    delete estado.dataset.estado;
     if (!archivo.files.length) return;
 
-    peticionVista = new AbortController();
+    const consulta = new AbortController();
+    peticionVista = consulta;
+    vistaPrevia.setAttribute("aria-busy", "true");
+    estadoCarga.textContent = "Leyendo el archivo…";
     try {
         const respuesta = await fetch(formulario.action, {
             method: "POST",
             body: new FormData(formulario),
-            signal: peticionVista.signal,
+            signal: consulta.signal,
         });
         const html = new DOMParser().parseFromString(await respuesta.text(), "text/html");
         const contenido = html.querySelector("#vista-previa");
@@ -54,6 +76,11 @@ archivo.addEventListener("change", async () => {
         const aviso = elemento("p", "aviso", "No se pudo cargar la vista previa.");
         aviso.setAttribute("role", "alert");
         vistaPrevia.replaceChildren(aviso);
+    } finally {
+        if (peticionVista === consulta) {
+            vistaPrevia.removeAttribute("aria-busy");
+            estadoCarga.textContent = "";
+        }
     }
 });
 
@@ -70,7 +97,7 @@ function conectarVistaPrevia() {
             ampliar.setAttribute("aria-expanded", String(!expandida));
             ampliar.textContent = expandida ? "Ver más filas" : "Mostrar menos filas";
             const total = tabla.tBodies[0].rows.length;
-            recuento.textContent = `${expandida ? total - adicionales.length : total} de ${tabla.dataset.total} filas`;
+            recuento.textContent = `${expandida ? total - adicionales.length : total} de ${numero(Number(tabla.dataset.total))} filas`;
         });
     }
     const datosGrafica = document.querySelector("#datos-grafica");
@@ -86,7 +113,7 @@ function numero(valor) {
     return formato.format(valor);
 }
 
-function escala(valores, { cero = false, entero = false } = {}) {
+function escala(valores, { cero = false, entero = false, ajustada = false } = {}) {
     const magnitud = Math.max(...valores.map(Math.abs)) || 1;
     const factor = entero ? 1 : 10 ** Math.max(-323, Math.floor(Math.log10(magnitud)));
     const minimo = Math.min(...valores, ...(cero ? [0] : [])) / factor;
@@ -94,15 +121,17 @@ function escala(valores, { cero = false, entero = false } = {}) {
     const margen = (maximo - minimo || Math.abs(maximo) || 1) * 0.08;
     const abajo = cero && minimo === 0 ? 0 : minimo - margen;
     const arriba = maximo + margen;
-    const aproximado = (arriba - abajo) / 4;
+    const aproximado = (arriba - abajo) / (ajustada ? 5 : 4);
     const orden = 10 ** Math.floor(Math.log10(aproximado));
     const salto = ([1, 2, 2.5, 5, 10].find((n) => n * orden >= aproximado) ?? 10) * orden;
     const paso = entero ? Math.max(1, Math.ceil(salto)) : salto;
-    const desde = Math.floor(abajo / paso);
-    const hasta = Math.ceil(arriba / paso);
+    const desde = ajustada ? Math.ceil(abajo / paso) : Math.floor(abajo / paso);
+    const hasta = ajustada ? Math.floor(arriba / paso) : Math.ceil(arriba / paso);
+    const inferior = ajustada ? abajo : desde * paso;
+    const superior = ajustada ? arriba : hasta * paso;
     return {
         marcas: Array.from({ length: hasta - desde + 1 }, (_, i) => (desde + i) * paso * factor),
-        proporcion: (valor) => (valor / factor / paso - desde) / (hasta - desde),
+        proporcion: (valor) => (valor / factor - inferior) / (superior - inferior),
     };
 }
 
@@ -116,10 +145,10 @@ function configurarGrafica(datos) {
     const unidad = lienzo.closest("figure").dataset.unidad;
     const ctx = lienzo.getContext("2d");
     const estilo = getComputedStyle(lienzo);
-    const tinta = estilo.getPropertyValue("--verde").trim();
+    const tinta = estilo.getPropertyValue("--real").trim();
     const texto = estilo.getPropertyValue("--secundario").trim();
-    const regla = estilo.getPropertyValue("--regla").trim();
-    const relleno = estilo.getPropertyValue("--verde-claro").trim();
+    const regla = estilo.getPropertyValue("--grafica-regla").trim();
+    const relleno = estilo.getPropertyValue("--acento-claro").trim();
     let punto = null;
     let seleccionarPorX;
 
@@ -204,7 +233,7 @@ function configurarGrafica(datos) {
             lectura.textContent = "No hay valores en el tramo mostrado.";
             return;
         }
-        const vertical = escala(presentes);
+        const vertical = escala(presentes, { ajustada: true });
         const { izquierda, y } = ejeVertical(vertical.proporcion, vertical.marcas, derecha, arriba, abajo);
         const desde = datos.posiciones[0];
         const hasta = datos.posiciones.at(-1);
@@ -377,30 +406,44 @@ function acortar(ctx, texto, ancho) {
 }
 
 
+unidadHorizonte.addEventListener("change", () => {
+    horizonte.max = 168 / Number(unidadHorizonte.value);
+    if (horizonte.valueAsNumber > Number(horizonte.max)) {
+        horizonte.value = unidadHorizonte.value === "24" ? "1" : "24";
+    }
+});
+
 document.querySelector("#formulario-prevision").addEventListener("submit", async (evento) => {
     evento.preventDefault();
     const seleccionado = archivo.files[0];
     if (!seleccionado) return;
+    const consulta = new AbortController();
+    peticionPrevision = consulta;
     botonPredecir.disabled = true;
+    botonPredecir.textContent = "Generando…";
     resultado.hidden = true;
+    enlaceResultados.hidden = true;
     metricas.replaceChildren();
-    estado.textContent = "Entrenando el modelo y generando la previsión…";
+    delete estado.dataset.estado;
+    estado.textContent = "Generando la previsión…";
 
     try {
         const respuesta = await fetch("/api/predecir", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            signal: consulta.signal,
             body: JSON.stringify({
                 csv_contenido: await seleccionado.text(),
                 metodo_nulos: document.querySelector("#select-nulos").value,
                 nombre_modelo: document.querySelector("#select-modelo").value,
-                proporcion_validacion: document.querySelector("#porcentaje-validacion").valueAsNumber / 100,
+                horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
             }),
         });
         const datos = await respuesta.json();
         if (archivo.files[0] !== seleccionado) return;
         if (!respuesta.ok) {
-            estado.textContent = datos.mensaje;
+            estado.dataset.estado = "error";
+            estado.textContent = datos.mensaje || "No se pudo generar la previsión.";
             return;
         }
         const curvas = datos.series_demanda;
@@ -409,22 +452,38 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         datosAgrupados.clear();
         const inicio = fechaCompleta.format(tiempos[0]);
         const fin = fechaCompleta.format(tiempos.at(-1));
-        estado.textContent = `Ventana del ${inicio} al ${fin} · ${datos.total_entrenamiento} filas de entrenamiento · ${datos.total_validacion} pasos previstos`;
-        const { MAE, RMSE } = datos.metricas;
-        const tarjeta = elemento("p", "metrica");
-        tarjeta.append(
-            elemento("strong", "", datos.modelo),
-            document.createTextNode(` · MAE ${numero(MAE)} · RMSE ${numero(RMSE)}`),
-        );
-        metricas.appendChild(tarjeta);
+        detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} pasos previstos.`;
+        mostrarMetricas(datos.modelo, datos.metricas);
+        resultado.querySelector('[data-color="referencia_semanal"]').hidden = !datos.metricas_referencia;
+        if (datos.metricas_referencia) mostrarMetricas("Referencia semanal", datos.metricas_referencia);
         resultado.hidden = false;
+        estado.textContent = "Previsión generada.";
+        enlaceResultados.hidden = false;
         graficasDemanda.forEach(dibujarDemanda);
-    } catch {
-        if (archivo.files[0] === seleccionado) estado.textContent = "No se pudo completar la previsión.";
+    } catch (error) {
+        if (error.name !== "AbortError" && archivo.files[0] === seleccionado) {
+            estado.dataset.estado = "error";
+            estado.textContent = "No se pudo completar la previsión. Inténtalo de nuevo.";
+        }
     } finally {
-        botonPredecir.disabled = false;
+        if (peticionPrevision === consulta) {
+            botonPredecir.disabled = false;
+            botonPredecir.textContent = "Generar previsión";
+        }
     }
 });
+
+function mostrarMetricas(nombre, { MAE, RMSE }) {
+    const fila = document.createElement("tr");
+    const etiqueta = elemento("th", "", nombre);
+    etiqueta.scope = "row";
+    fila.append(
+        etiqueta,
+        elemento("td", "numerica", formatoError.format(MAE)),
+        elemento("td", "numerica", formatoError.format(RMSE)),
+    );
+    metricas.appendChild(fila);
+}
 
 for (const grafica of graficasDemanda) {
     grafica.querySelector("select").addEventListener("change", () => dibujarDemanda(grafica));
@@ -438,7 +497,7 @@ function agruparDemanda(granularidad) {
     if (granularidad === "original") return datosDemanda;
     if (datosAgrupados.has(granularidad)) return datosAgrupados.get(granularidad);
 
-    const nombres = Object.keys(serieDemanda);
+    const nombres = Object.keys(serieDemanda).filter((nombre) => nombre in datosDemanda);
     const intervalos = { hora: 3_600_000, dia: 86_400_000 };
     const grupos = new Map();
     datosDemanda.tiempos.forEach((tiempo, i) => {
@@ -459,7 +518,8 @@ function agruparDemanda(granularidad) {
         });
     });
 
-    const agrupadas = { tiempos: [...grupos.keys()], real: [], programada: [], prevista: [] };
+    const agrupadas = { tiempos: [...grupos.keys()] };
+    for (const nombre of nombres) agrupadas[nombre] = [];
     for (const gruposSeries of grupos.values()) {
         gruposSeries.forEach(({ total, cantidad }, indice) => {
             agrupadas[nombres[indice]].push(cantidad ? total / cantidad : null);
@@ -471,7 +531,9 @@ function agruparDemanda(granularidad) {
 
 function dibujarDemanda(grafica) {
     const serie = grafica.dataset.serieDemanda;
-    const nombres = serie === "comparativa" ? Object.keys(serieDemanda) : [serie];
+    const nombres = serie === "comparativa"
+        ? Object.keys(serieDemanda).filter((nombre) => nombre in datosDemanda)
+        : [serie];
     const granularidad = grafica.querySelector("select").value;
     const datos = agruparDemanda(granularidad);
     const { tiempos } = datos;
@@ -480,11 +542,13 @@ function dibujarDemanda(grafica) {
     if (!ancho || !alto) return;
 
     const ctx = canvas.getContext("2d");
+    const estilo = getComputedStyle(canvas);
+    const texto = estilo.getPropertyValue("--secundario").trim();
     const dpr = devicePixelRatio || 1;
     canvas.width = Math.round(ancho * dpr);
     canvas.height = Math.round(alto * dpr);
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.font = "12px system-ui";
+    ctx.font = `12px ${estilo.getPropertyValue("--sans")}`;
 
     let minimo = Infinity;
     let maximo = -Infinity;
@@ -496,7 +560,7 @@ function dibujarDemanda(grafica) {
         }
     }
 
-    const escalaY = escala([minimo, maximo]);
+    const escalaY = escala([minimo, maximo], { ajustada: true });
     const anchoEtiquetas = Math.max(...escalaY.marcas.map((valor) => ctx.measureText(numero(valor)).width));
     const izquierda = Math.ceil(anchoEtiquetas) + 10;
     const derecha = ancho - 12;
@@ -508,8 +572,8 @@ function dibujarDemanda(grafica) {
         ? izquierda + (tiempo - inicio) / amplitud * (derecha - izquierda)
         : (izquierda + derecha) / 2;
     const y = (valor) => abajo - escalaY.proporcion(valor) * (abajo - arriba);
-    ctx.fillStyle = "#555951";
-    ctx.strokeStyle = "#d7d6ca";
+    ctx.fillStyle = texto;
+    ctx.strokeStyle = estilo.getPropertyValue("--grafica-regla").trim();
     ctx.textAlign = "right";
     ctx.textBaseline = "middle";
     for (const valor of escalaY.marcas) {
@@ -520,10 +584,10 @@ function dibujarDemanda(grafica) {
 
     for (const nombre of nombres) {
         const valores = datos[nombre];
-        const color = serieDemanda[nombre];
+        const color = estilo.getPropertyValue(serieDemanda[nombre]).trim();
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.65;
-        ctx.setLineDash(nombre === "prevista" ? [5, 3] : []);
+        ctx.setLineDash({ prevista: [5, 3], referencia_semanal: [2, 4] }[nombre] ?? []);
         ctx.beginPath();
         valores.forEach((valor, i) => {
             if (valor === null) return;
@@ -538,18 +602,21 @@ function dibujarDemanda(grafica) {
         });
     }
 
-    ctx.fillStyle = "#555951";
+    ctx.fillStyle = texto;
     ctx.textBaseline = "top";
-    const formateador = granularidad === "mes" ? fechaMes : fechaCorta;
-    const cantidad = Math.min(tiempos.length, Math.max(1, Math.floor((derecha - izquierda) / 105)));
+    const mismoDia = Math.floor(inicio / 86_400_000) === Math.floor(tiempos.at(-1) / 86_400_000);
+    const formateador = { mes: fechaMes, dia: soloDia }[granularidad] ?? (mismoDia ? soloHora : fechaCorta);
+    const espacioEtiqueta = ctx.measureText(formateador.format(tiempos[0])).width + 26;
+    const cantidad = Math.min(tiempos.length, Math.max(1, Math.floor((derecha - izquierda) / espacioEtiqueta)));
     for (let i = 0; i < cantidad; i += 1) {
         const indice = cantidad === 1 ? 0 : Math.round(i * (tiempos.length - 1) / (cantidad - 1));
         ctx.textAlign = cantidad === 1 ? "center" : i === 0 ? "left" : i === cantidad - 1 ? "right" : "center";
         ctx.fillText(formateador.format(tiempos[indice]), x(tiempos[indice]), abajo + 7);
     }
 
-    const unidad = granularidad === "original" ? "paso" : "intervalo";
-    const sufijo = granularidad === "original" ? " del CSV" : "";
-    grafica.querySelector(".nota-demanda").textContent =
-        `${tiempos.length} ${unidad}${tiempos.length === 1 ? "" : "s"}${sufijo}`;
+    const cantidadFormateada = numero(tiempos.length);
+    const plural = tiempos.length === 1 ? "" : "s";
+    grafica.querySelector(".nota-demanda").textContent = granularidad === "original"
+        ? `${cantidadFormateada} paso${plural} del CSV`
+        : `Media por ${granularidad === "dia" ? "día" : granularidad} (${cantidadFormateada} intervalo${plural})`;
 }

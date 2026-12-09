@@ -55,7 +55,7 @@ def test_cargar_csv_inexistente_devuelve_error(tmp_path: Path) -> None:
 @pytest.mark.unit
 @pytest.mark.parametrize(
     "nombre_modelo",
-    ["Bosque aleatorio", "Regresión Ridge"],
+    ["Random Forest", "Regresión lineal"],
 )
 def test_flujo_completo_devuelve_metricas_y_series_desacopladas(
     tmp_path: Path, nombre_modelo: str

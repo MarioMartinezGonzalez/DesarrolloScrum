@@ -20,7 +20,22 @@ from models.prevision import (
     entrenar_modelos,
     pronosticar,
 )
+from models.prevision_estacional import (
+    SEMANA,
+    perfil_semanal,
+    pronosticar_estacional,
+)
 from utils.metricas import calcular_metricas
+
+
+def _metricas_ventana(reales: pd.Series, previstas: pd.Series) -> dict[str, float]:
+    observadas = reales.notna() & previstas.notna()
+    return {
+        "MAE": float(mean_absolute_error(reales[observadas], previstas[observadas])),
+        "RMSE": float(
+            root_mean_squared_error(reales[observadas], previstas[observadas])
+        ),
+    }
 
 
 def comparar_demanda(
@@ -29,19 +44,29 @@ def comparar_demanda(
     nombre_modelo: str,
     metodo_nulos: str,
     proporcion_validacion: float,
+    horizonte: pd.Timedelta | None = None,
 ) -> dict[str, object]:
     """Compara la demanda real y programada con el pronóstico en la ventana final."""
     datos = leer_demanda_csv(fuente_csv, incluir_programada=True)
     if datos["fecha"].isna().any() or datos["fecha"].duplicated().any():
         raise ValueError("Corrige las fechas inválidas o duplicadas del CSV.")
-    if not 0 < proporcion_validacion < 1:
-        raise ValueError("Proporción de validación inválida.")
+    if datos.empty:
+        raise ValueError("El CSV no contiene observaciones de demanda.")
 
-    corte = len(datos) - ceil(len(datos) * proporcion_validacion)
     datos = datos.sort_values("fecha", ignore_index=True)
-    validacion = datos.iloc[corte:]
-    observadas = validacion["demanda"].notna().to_numpy()
-    if not observadas.any():
+    if horizonte is None:
+        if not 0 < proporcion_validacion < 1:
+            raise ValueError("Proporción de validación inválida.")
+        corte = len(datos) - ceil(len(datos) * proporcion_validacion)
+    else:
+        if not pd.Timedelta(0) < horizonte <= SEMANA:
+            raise ValueError("Elige un horizonte entre una hora y siete días.")
+        limite = datos["fecha"].iat[-1] - horizonte
+        corte = int(datos["fecha"].searchsorted(limite, side="right"))
+    if corte == 0:
+        raise ValueError("El CSV no tiene historial anterior al horizonte solicitado.")
+    validacion = datos.iloc[corte:].set_index("fecha")
+    if not validacion["demanda"].notna().any():
         raise ValueError("La ventana seleccionada no contiene demanda real válida.")
     if not validacion["programada"].notna().any():
         raise ValueError(
@@ -51,30 +76,41 @@ def comparar_demanda(
     entrenamiento = preprocesar_demanda(
         datos.iloc[:corte][["fecha", "demanda"]], metodo_nulos, constante=0.0
     )
-    modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
-    prevista = pronosticar(
-        modelos[nombre_modelo], entrenamiento["demanda"], pasos=len(validacion)
+    historial = entrenamiento.set_index("fecha")["demanda"]
+    referencia = perfil_semanal(historial, validacion.index)
+    prevista = (
+        pronosticar_estacional(
+            historial, validacion.index, horizonte, nombre_modelo=nombre_modelo
+        )
+        if horizonte is not None
+        else None
     )
-    reales = validacion["demanda"].to_numpy()[observadas]
-    evaluadas = pd.Series(prevista).to_numpy()[observadas]
-    return {
+    if prevista is None:
+        modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
+        prevista = pd.Series(
+            pronosticar(modelos[nombre_modelo], historial, pasos=len(validacion)),
+            index=validacion.index,
+        )
+    series = {
+        "fechas": validacion.index.map(pd.Timestamp.isoformat).tolist(),
+        "real": [v if isfinite(v) else None for v in validacion["demanda"]],
+        "programada": [v if isfinite(v) else None for v in validacion["programada"]],
+        "prevista": prevista.tolist(),
+    }
+    resultado = {
         "exito": True,
         "modelo": nombre_modelo,
         "total_entrenamiento": len(entrenamiento),
         "total_validacion": len(validacion),
-        "metricas": {
-            "MAE": float(mean_absolute_error(reales, evaluadas)),
-            "RMSE": float(root_mean_squared_error(reales, evaluadas)),
-        },
-        "series_demanda": {
-            "fechas": validacion["fecha"].map(pd.Timestamp.isoformat).tolist(),
-            "real": [v if isfinite(v) else None for v in validacion["demanda"]],
-            "programada": [
-                v if isfinite(v) else None for v in validacion["programada"]
-            ],
-            "prevista": prevista,
-        },
+        "metricas": _metricas_ventana(validacion["demanda"], prevista),
+        "series_demanda": series,
     }
+    if referencia.notna().all():
+        series["referencia_semanal"] = referencia.tolist()
+        resultado["metricas_referencia"] = _metricas_ventana(
+            validacion["demanda"], referencia
+        )
+    return resultado
 
 
 class ControladorPrediccion:
