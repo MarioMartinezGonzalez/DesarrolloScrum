@@ -81,6 +81,7 @@ def test_flujo_completo_devuelve_metricas_y_series_desacopladas(
     assert isinstance(res_eval["metricas"], dict)
     assert "MAE" in res_eval["metricas"]
     assert "RMSE" in res_eval["metricas"]
+    assert "MAPE" in res_eval["metricas"]
     assert all(isinstance(v, float) for v in res_eval["metricas"].values())
 
     serie = res_eval["serie_comparativa"]
@@ -100,4 +101,4 @@ def test_generar_pronostico_sin_modelo_devuelve_error() -> None:
     resultado = controlador.generar_pronostico(pasos=3)
 
     assert resultado["exito"] is False
-    assert "entrenar" in resultado["mensaje"].lower()
+    assert "entrenado" in resultado["mensaje"].lower()
