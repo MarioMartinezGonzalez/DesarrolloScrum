@@ -59,9 +59,7 @@ def test_preprocesa_los_nulos_antes_de_ejecutar(tmp_path):
     controlador = ControladorPrevision()
     assert controlador.cargar(ruta).nulos == 1
 
-    filas = controlador.preprocesar(
-        "media", ventana=interpretar_ventana("7 días")
-    )
+    filas = controlador.preprocesar("media", ventana=interpretar_ventana("7 días"))
 
     assert filas == 60
 

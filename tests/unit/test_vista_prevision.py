@@ -198,9 +198,7 @@ def test_una_demo_ilegible_no_impide_abrir_la_ventana(vista, monkeypatch, tmp_pa
 def test_examinar_carga_el_archivo_seleccionado(vista, monkeypatch, tmp_path):
     ventana = _abrir(vista, monkeypatch, None)
     csv = _csv_demanda(tmp_path / "demanda.csv", dias=30)
-    monkeypatch.setattr(
-        vista.filedialog, "askopenfilename", lambda **kwargs: str(csv)
-    )
+    monkeypatch.setattr(vista.filedialog, "askopenfilename", lambda **kwargs: str(csv))
 
     ventana._examinar()
 
