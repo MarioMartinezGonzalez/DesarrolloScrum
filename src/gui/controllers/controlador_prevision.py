@@ -147,9 +147,7 @@ class ControladorPrevision:
             duracion_test,
             self._crudos["fecha"],
         )
-        observadas = self._crudos.set_index("fecha")["demanda"].reindex(
-            test["fecha"]
-        )
+        observadas = self._crudos.set_index("fecha")["demanda"].reindex(test["fecha"])
         evaluables = observadas.notna()
         if not evaluables.any():
             raise ValueError(

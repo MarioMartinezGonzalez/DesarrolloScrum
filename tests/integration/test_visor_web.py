@@ -2,6 +2,7 @@ import json
 import re
 from io import BytesIO
 from pathlib import Path
+from statistics import mean
 
 import pytest
 
@@ -39,6 +40,9 @@ def cliente():
 def test_inicio_sin_archivo_precargado(cliente):
     respuesta = cliente.get("/")
     assert respuesta.status_code == 200
+    assert b'id="carga"' in respuesta.data
+    assert b'id="vista-previa"' in respuesta.data
+    assert b'id="btn-predecir"' in respuesta.data
 
 
 @pytest.mark.integration
@@ -50,16 +54,16 @@ def test_abre_la_serie_mensual_de_ree(cliente):
     coincidencia = re.search(r'id="datos-grafica"[^>]*>(.*?)</script>', pagina)
     assert coincidencia is not None
     grafica = json.loads(coincidencia.group(1))
-    assert isinstance(grafica, list)
-    assert grafica
-    assert grafica[0]["series"]
+    assert grafica["series"]
+    assert "Vista previa de los datos" in pagina
+    assert 'id="grafica"' in pagina
 
 
 @pytest.mark.integration
 def test_indica_error_en_un_csv_mal_formado(cliente):
     archivo = BytesIO(b"fecha;demanda\n2025-01-01;50;60\n")
     respuesta = cliente.post("/", data={"archivo": (archivo, "demanda.csv")})
-    assert respuesta.status_code == 200
+    assert respuesta.status_code == 400
     assert "línea 2" in respuesta.get_data(as_text=True).casefold()
 
 
@@ -70,7 +74,8 @@ def test_abre_todos_los_csv_del_repositorio(cliente):
     for ruta in rutas:
         with ruta.open("rb") as archivo:
             respuesta = cliente.post("/", data={"archivo": (archivo, ruta.name)})
-        assert respuesta.status_code == 200
+        assert respuesta.status_code == 200, ruta.name
+        assert b'id="observaciones"' in respuesta.data, ruta.name
 
 
 @pytest.mark.integration
@@ -96,3 +101,23 @@ def test_endpoint_predecir_devuelve_json_con_grafica(cliente):
     assert datos["exito"] is True
     assert "grafica_comparativa" in datos
     assert len(datos["grafica_comparativa"]["series"]) == 4
+    assert datos["total_entrenamiento"] + datos["total_validacion"] == 9
+    reales = datos["serie_comparativa"]["real"]
+    for modelo, pronostico in datos["predicciones"].items():
+        mae = mean(abs(real - predicho) for real, predicho in zip(reales, pronostico))
+        assert datos["metricas"][modelo]["MAE"] == pytest.approx(round(mae, 4))
+
+
+@pytest.mark.integration
+def test_endpoint_rellena_nulos_y_devuelve_errores_controlados(cliente):
+    csv = CSV_COMPARATIVA.replace("2026-01-02;20500", "2026-01-02;")
+    peticion = {"csv_contenido": csv, "metodo_nulos": "constante"}
+    respuesta = cliente.post("/api/predecir", json=peticion)
+    assert respuesta.status_code == 200
+    datos = respuesta.get_json()
+    assert datos["total_entrenamiento"] + datos["total_validacion"] == 9
+
+    peticion["proporcion_validacion"] = "inválida"
+    respuesta = cliente.post("/api/predecir", json=peticion)
+    assert respuesta.status_code == 400
+    assert respuesta.get_json()["exito"] is False

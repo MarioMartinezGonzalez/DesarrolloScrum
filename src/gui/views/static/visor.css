@@ -100,3 +100,7 @@ tr:hover td { background: var(--verde-claro); }
     dl { gap: .3rem 1.15rem; }
     canvas { height: 13.5rem; }
 }
+.controles-prevision { justify-content: flex-start; align-items: flex-end; max-width: 22rem; margin-block: .4rem .8rem; }
+.controles-prevision .ampliar { margin-top: 0; min-height: 2rem; }
+#panel-metricas { display: flex; flex-wrap: wrap; gap: .3rem 1.2rem; margin-top: .45rem; }
+.metrica, #mensaje-estado { font-size: .86rem; }

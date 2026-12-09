@@ -2,18 +2,20 @@
 
 from collections.abc import Sequence
 from io import StringIO
+from math import isfinite
 from pathlib import Path
 from typing import TextIO
 
 import pandas as pd
 from sklearn.linear_model import Ridge
 
-from data.carga_csv import cargar_csv
+from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import preparar_serie_temporal
 from gui.views.grafica_comparativa import construir_grafica_comparativa
 from models.modelo_demanda import ModeloDemanda
 from models.prevision import RETARDOS, pronosticar
+from utils.metricas import calcular_metricas
 
 
 class ControladorPrediccion:
@@ -42,9 +44,17 @@ class ControladorPrediccion:
                         "ok": False,
                         "mensaje": f"No existe el fichero: {ruta}",
                     }
-                datos = cargar_csv(ruta, demanda_maxima=demanda_maxima)
+                datos = leer_demanda_csv(ruta)
             else:
-                datos = cargar_csv(fuente_csv, demanda_maxima=demanda_maxima)
+                datos = leer_demanda_csv(fuente_csv)
+            if demanda_maxima is not None:
+                if not isfinite(demanda_maxima) or demanda_maxima < 0:
+                    raise ValueError("La demanda máxima debe ser finita y no negativa.")
+                datos["demanda"] = datos["demanda"].where(
+                    datos["demanda"].le(demanda_maxima)
+                )
+            if datos.empty:
+                raise ValueError("El CSV no contiene observaciones de demanda.")
         except (OSError, ValueError) as error:
             return {
                 "exito": False,
@@ -162,34 +172,42 @@ class ControladorPrediccion:
                 "mensaje": str(error),
             }
 
-        self._entrenamiento = entrenamiento
-        self._validacion = validacion
-        self._modelos = modelos_objetivo
-
         fechas_val = [fecha.isoformat() for fecha in validacion["fecha"]]
         demanda_real = [float(v) for v in validacion["demanda"]]
 
-        metricas_por_modelo: dict[str, dict[str, float]] = {}
+        observadas = self._datos_crudos.set_index("fecha")["demanda"].reindex(
+            validacion["fecha"]
+        )
+        evaluables = observadas.notna().to_numpy()
+        metricas_por_modelo: dict[str, dict[str, float | None]] = {}
         predicciones_por_modelo: dict[str, list[float]] = {}
 
-        for nombre, modelo in modelos_objetivo.items():
-            eval_raw = modelo.evaluar(validacion)
-            metricas_por_modelo[nombre] = {
-                clave.upper(): float(valor) for clave, valor in eval_raw.items()
-            }
-            y_pred = pronosticar(
-                modelo,
-                entrenamiento["demanda"],
-                pasos=len(validacion),
+        try:
+            for nombre, modelo in modelos_objetivo.items():
+                predicciones = pronosticar(
+                    modelo, entrenamiento["demanda"], pasos=len(validacion)
+                )
+                predicciones_por_modelo[nombre] = predicciones
+                metricas = calcular_metricas(
+                    observadas.to_numpy()[evaluables],
+                    pd.Series(predicciones).to_numpy()[evaluables],
+                )
+                metricas_por_modelo[nombre] = {
+                    clave: valor if isfinite(valor) else None
+                    for clave, valor in metricas.items()
+                }
+
+            grafica_comparativa = construir_grafica_comparativa(
+                historico=entrenamiento[["fecha", "demanda"]],
+                validacion=validacion[["fecha", "demanda"]],
+                predicciones_modelos=predicciones_por_modelo,
             )
-            predicciones_por_modelo[nombre] = [float(v) for v in y_pred]
+        except ValueError as error:
+            return {"exito": False, "ok": False, "mensaje": str(error)}
 
-        grafica_comparativa = construir_grafica_comparativa(
-            historico=entrenamiento[["fecha", "demanda"]],
-            validacion=validacion[["fecha", "demanda"]],
-            predicciones_modelos=predicciones_por_modelo,
-        )
-
+        self._entrenamiento = entrenamiento
+        self._validacion = validacion
+        self._modelos = modelos_objetivo
         modelo_principal = nombre_modelo or next(iter(modelos_objetivo))
         serie_comparativa = {
             "fechas": fechas_val,
@@ -208,6 +226,8 @@ class ControladorPrediccion:
             "ok": True,
             "mensaje": "Entrenamiento y evaluación completados.",
             "modelo": modelo_principal,
+            "total_entrenamiento": len(entrenamiento),
+            "total_validacion": len(validacion),
             "metricas": metricas_salida,
             "serie_comparativa": serie_comparativa,
             "predicciones": predicciones_por_modelo,

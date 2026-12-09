@@ -90,9 +90,7 @@ class VentanaPrevision(ctk.CTk):
         )
         self._resumen_label.pack(fill="x", padx=20, pady=(10, 16))
 
-        ctk.CTkFrame(panel, height=1, fg_color="#374151").pack(
-            fill="x", padx=20
-        )
+        ctk.CTkFrame(panel, height=1, fg_color="#374151").pack(fill="x", padx=20)
 
         ctk.CTkLabel(panel, text="Preprocesado de nulos", anchor="w").pack(
             fill="x", padx=20, pady=(16, 4)
@@ -105,9 +103,9 @@ class VentanaPrevision(ctk.CTk):
         self._metodo_combo.set("Eliminar filas")
         self._metodo_combo.pack(fill="x", padx=20)
 
-        ctk.CTkLabel(
-            panel, text="Ventana previa (horas o días)", anchor="w"
-        ).pack(fill="x", padx=20, pady=(12, 4))
+        ctk.CTkLabel(panel, text="Ventana previa (horas o días)", anchor="w").pack(
+            fill="x", padx=20, pady=(12, 4)
+        )
         self._parametro_ventana = ctk.CTkEntry(panel, placeholder_text="7 días")
         self._parametro_ventana.insert(0, "7 días")
         self._parametro_ventana.configure(state="disabled")
@@ -181,25 +179,17 @@ class VentanaPrevision(ctk.CTk):
             text_color=TEXTO_GRAFICA,
         )
         self._metricas.grid(row=1, column=0, sticky="ew", padx=24)
-        self._metricas.insert(
-            "1.0", "Ejecuta una previsión para ver las métricas."
-        )
+        self._metricas.insert("1.0", "Ejecuta una previsión para ver las métricas.")
         self._metricas.configure(state="disabled")
 
         self._marco_grafica = ctk.CTkFrame(
             area, fg_color=FONDO_GRAFICA, corner_radius=12
         )
-        self._marco_grafica.grid(
-            row=2, column=0, sticky="nsew", padx=24, pady=(16, 24)
-        )
+        self._marco_grafica.grid(row=2, column=0, sticky="nsew", padx=24, pady=(16, 24))
         self._figura = Figure(figsize=(7.6, 4.4), dpi=100)
         self._ejes = self._figura.add_subplot(111)
-        self._lienzo = FigureCanvasTkAgg(
-            self._figura, master=self._marco_grafica
-        )
-        self._lienzo.get_tk_widget().pack(
-            fill="both", expand=True, padx=10, pady=10
-        )
+        self._lienzo = FigureCanvasTkAgg(self._figura, master=self._marco_grafica)
+        self._lienzo.get_tk_widget().pack(fill="both", expand=True, padx=10, pady=10)
         self._dibujar_estado_inicial()
 
     def _cambiar_metodo(self, valor: str) -> None:
@@ -319,9 +309,7 @@ class VentanaPrevision(ctk.CTk):
             TypeError,
         ) as error:
             self._boton.configure(state="normal", text="Ejecutar previsión")
-            self._estado.configure(
-                text=f"Error: {error}", text_color="#f87171"
-            )
+            self._estado.configure(text=f"Error: {error}", text_color="#f87171")
             messagebox.showerror(
                 "No se pudo ejecutar la previsión", str(error), parent=self
             )

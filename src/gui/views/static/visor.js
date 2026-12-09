@@ -1,28 +1,66 @@
 const formulario = document.querySelector("#carga");
 const archivo = formulario.elements.archivo;
-archivo.addEventListener("change", () => {
-    if (archivo.files.length) formulario.requestSubmit();
+const vistaPrevia = document.querySelector("#vista-previa");
+const panelPrevision = document.querySelector("#panel-prevision");
+const botonPredecir = document.querySelector("#btn-predecir");
+const estado = document.querySelector("#mensaje-estado");
+const metricas = document.querySelector("#panel-metricas");
+const resultado = document.querySelector("#resultado-prevision");
+const formato = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
+let observadorGrafica;
+let peticionVista;
+
+archivo.addEventListener("change", async () => {
+    peticionVista?.abort();
+    panelPrevision.hidden = true;
+    resultado.hidden = true;
+    metricas.replaceChildren();
+    estado.textContent = "";
+    if (!archivo.files.length) return;
+
+    peticionVista = new AbortController();
+    try {
+        const respuesta = await fetch(formulario.action, {
+            method: "POST",
+            body: new FormData(formulario),
+            signal: peticionVista.signal,
+        });
+        const html = new DOMParser().parseFromString(await respuesta.text(), "text/html");
+        const contenido = html.querySelector("#vista-previa");
+        if (!contenido) throw new Error("No se pudo cargar la vista previa.");
+        observadorGrafica?.disconnect();
+        vistaPrevia.replaceChildren(...contenido.childNodes);
+        conectarVistaPrevia();
+        panelPrevision.hidden = !respuesta.ok || !vistaPrevia.querySelector("[data-pronosticable]");
+    } catch (error) {
+        if (error.name === "AbortError") return;
+        const aviso = elemento("p", "aviso", "No se pudo cargar la vista previa.");
+        aviso.setAttribute("role", "alert");
+        vistaPrevia.replaceChildren(aviso);
+    }
 });
 
-const ampliarTabla = document.querySelector("#ampliar-tabla");
-if (ampliarTabla) {
-    const tabla = document.querySelector("#observaciones");
-    const recuento = document.querySelector("#recuento-filas");
-    const adicionales = tabla.querySelectorAll("[data-fila-extra]");
-    ampliarTabla.hidden = false;
-    ampliarTabla.addEventListener("click", () => {
-        const expandida = ampliarTabla.getAttribute("aria-expanded") === "true";
-        adicionales.forEach((fila) => { fila.hidden = expandida; });
-        ampliarTabla.setAttribute("aria-expanded", String(!expandida));
-        ampliarTabla.textContent = expandida ? "Ver más filas" : "Mostrar menos filas";
-        const total = tabla.tBodies[0].rows.length;
-        recuento.textContent = `${expandida ? total - adicionales.length : total} de ${tabla.dataset.total} filas`;
-    });
+function conectarVistaPrevia() {
+    const ampliar = document.querySelector("#ampliar-tabla");
+    if (ampliar) {
+        const tabla = document.querySelector("#observaciones");
+        const recuento = document.querySelector("#recuento-filas");
+        const adicionales = tabla.querySelectorAll("[data-fila-extra]");
+        ampliar.hidden = false;
+        ampliar.addEventListener("click", () => {
+            const expandida = ampliar.getAttribute("aria-expanded") === "true";
+            adicionales.forEach((fila) => { fila.hidden = expandida; });
+            ampliar.setAttribute("aria-expanded", String(!expandida));
+            ampliar.textContent = expandida ? "Ver más filas" : "Mostrar menos filas";
+            const total = tabla.tBodies[0].rows.length;
+            recuento.textContent = `${expandida ? total - adicionales.length : total} de ${tabla.dataset.total} filas`;
+        });
+    }
+    const datosGrafica = document.querySelector("#datos-grafica");
+    if (datosGrafica) configurarGrafica(JSON.parse(datosGrafica.textContent));
 }
 
-const formato = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
-const datosGrafica = document.querySelector("#datos-grafica");
-if (datosGrafica) configurarGrafica(JSON.parse(datosGrafica.textContent));
+conectarVistaPrevia();
 
 function numero(valor) {
     if (Math.abs(valor) >= 1e9 || (valor !== 0 && Math.abs(valor) < 0.001)) {
@@ -288,7 +326,8 @@ function configurarGrafica(datos) {
     });
     serie?.addEventListener("change", conectar);
     tipo.addEventListener("change", conectar);
-    new ResizeObserver(dibujar).observe(lienzo);
+    observadorGrafica = new ResizeObserver(dibujar);
+    observadorGrafica.observe(lienzo);
     conectar();
 }
 
@@ -321,60 +360,49 @@ function acortar(ctx, texto, ancho) {
 }
 
 
-document.addEventListener("DOMContentLoaded", () => {
-  const btnPredecir = document.getElementById("btn-predecir");
-  const inputCsv = document.getElementById("input-csv");
-  const selectNulos = document.getElementById("select-nulos");
-  const estadoEl = document.getElementById("mensaje-estado");
+botonPredecir.addEventListener("click", async () => {
+    const seleccionado = archivo.files[0];
+    if (!seleccionado) return;
+    botonPredecir.disabled = true;
+    resultado.hidden = true;
+    metricas.replaceChildren();
+    estado.textContent = "Entrenando modelos…";
 
-  if (!btnPredecir) return;
-
-  btnPredecir.addEventListener("click", async () => {
-    const archivo = inputCsv?.files?.[0];
-    if (!archivo) {
-      estadoEl.textContent = "Selecciona un archivo CSV antes de ejecutar.";
-      return;
+    try {
+        const respuesta = await fetch("/api/predecir", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+                csv_contenido: await seleccionado.text(),
+                metodo_nulos: document.querySelector("#select-nulos").value,
+            }),
+        });
+        const datos = await respuesta.json();
+        if (archivo.files[0] !== seleccionado) return;
+        if (!respuesta.ok) {
+            estado.textContent = datos.mensaje;
+            return;
+        }
+        estado.textContent = `Entrenamiento: ${datos.total_entrenamiento} filas · Validación: ${datos.total_validacion} filas`;
+        renderizarMetricas(datos.metricas);
+        resultado.hidden = false;
+        renderizarGraficaComparativa(datos.grafica_comparativa);
+    } catch {
+        if (archivo.files[0] === seleccionado) estado.textContent = "No se pudo completar la previsión.";
+    } finally {
+        botonPredecir.disabled = false;
     }
-
-    estadoEl.textContent = "Procesando serie y entrenando modelos...";
-    const csvTexto = await archivo.text();
-
-    const respuesta = await fetch("/api/predecir", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        csv_contenido: csvTexto,
-        metodo_nulos: selectNulos.value,
-        proporcion_validacion: 0.2,
-      }),
-    });
-
-    const datos = await respuesta.json();
-    if (!respuesta.ok) {
-      estadoEl.textContent = `Error: ${datos.mensaje || "No se pudo procesar el CSV."}`;
-      return;
-    }
-
-    estadoEl.textContent = `Entrenamiento: ${datos.total_entrenamiento} filas · Validación: ${datos.total_validacion} filas`;
-    renderizarMetricas(datos.metricas);
-    renderizarGraficaComparativa(datos.grafica_comparativa);
-  });
 });
 
-function renderizarMetricas(metricas) {
-  const contenedor = document.getElementById("panel-metricas");
-  if (!contenedor || !metricas) return;
-  contenedor.innerHTML = "";
-
-  Object.entries(metricas).forEach(([modelo, valores]) => {
-    const tarjeta = document.createElement("article");
-    tarjeta.className = "tarjeta-metrica";
-    tarjeta.innerHTML = `
-      <h3>${modelo}</h3>
-      <p>MAE: ${Number(valores.mae ?? 0).toFixed(2)} · RMSE: ${Number(valores.rmse ?? 0).toFixed(2)}</p>
-    `;
-    contenedor.appendChild(tarjeta);
-  });
+function renderizarMetricas(valoresPorModelo) {
+    for (const [modelo, valores] of Object.entries(valoresPorModelo)) {
+        const tarjeta = elemento("p", "metrica");
+        tarjeta.append(
+            elemento("strong", "", modelo),
+            document.createTextNode(` · MAE ${numero(valores.MAE)} · RMSE ${numero(valores.RMSE)}`),
+        );
+        metricas.appendChild(tarjeta);
+    }
 }
 
 function renderizarGraficaComparativa(grafica) {
@@ -386,8 +414,12 @@ function renderizarGraficaComparativa(grafica) {
   if (tituloEl) tituloEl.textContent = grafica.titulo;
 
   const ctx = canvas.getContext("2d");
-  const ancho = canvas.width;
-  const alto = canvas.height;
+  const ancho = canvas.clientWidth;
+  const alto = canvas.clientHeight;
+  const dpr = devicePixelRatio || 1;
+  canvas.width = Math.round(ancho * dpr);
+  canvas.height = Math.round(alto * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
   const margen = { top: 24, right: 24, bottom: 44, left: 68 };
   const areaAncho = ancho - margen.left - margen.right;
   const areaAlto = alto - margen.top - margen.bottom;
