@@ -103,22 +103,53 @@
         </div>
         <section id="panel-prevision" class="tabla" aria-labelledby="titulo-prevision" hidden>
             <header><h2 id="titulo-prevision">Previsión de demanda</h2></header>
-            <div class="controles-grafica controles-prevision">
+            <form id="formulario-prevision" class="controles-grafica controles-prevision">
+                <label class="seleccion">Modelo predictivo
+                    <select id="select-modelo">
+                        {% for modelo in modelos_demanda %}<option>{{ modelo }}</option>{% endfor %}
+                    </select>
+                </label>
+                <label class="seleccion">Ventana final (%)
+                    <input type="number" id="porcentaje-validacion" min="1" max="99" value="20" required>
+                </label>
                 <label class="seleccion">Valores ausentes
                     <select id="select-nulos">
                         <option value="eliminar">Eliminar filas</option>
                         <option value="constante">Rellenar con 0</option>
                     </select>
                 </label>
-                <button class="ampliar" id="btn-predecir" type="button">Entrenar y predecir</button>
-            </div>
+                <button class="ampliar" id="btn-predecir" type="submit">Entrenar y predecir</button>
+            </form>
             <p id="mensaje-estado" role="status"></p>
             <div id="panel-metricas"></div>
-            <figure id="resultado-prevision" hidden>
-                <h2 id="titulo-grafica"></h2>
-                <canvas id="canvas-comparativa" role="img" aria-labelledby="titulo-grafica"></canvas>
-                <div id="leyenda-grafica" class="lectura"></div>
-            </figure>
+            <div id="resultado-prevision" hidden>
+                <div class="leyenda-demanda" aria-label="Leyenda">
+                    <span data-color="real">Real</span>
+                    <span data-color="programada">Programada</span>
+                    <span data-color="prevista">Prevista</span>
+                </div>
+                <p class="nota-demanda">La vista por hora, día o mes muestra la media de cada intervalo.</p>
+                <div class="graficas-demanda">
+                    {% for serie, titulo in [('real', 'Demanda real'), ('programada', 'Demanda programada'), ('prevista', 'Demanda prevista'), ('comparativa', 'Comparativa de demanda')] %}
+                    <figure data-serie-demanda="{{ serie }}">
+                        <div class="cabecera-demanda">
+                            <h3 id="titulo-{{ serie }}">{{ titulo }}</h3>
+                            <label class="seleccion">
+                                <span>Granularidad<span class="solo-lectura"> de {{ titulo | lower }}</span></span>
+                                <select>
+                                    <option value="original">Original</option>
+                                    <option value="hora">Por hora</option>
+                                    <option value="dia">Por día</option>
+                                    <option value="mes">Por mes</option>
+                                </select>
+                            </label>
+                        </div>
+                        <canvas role="img" aria-labelledby="titulo-{{ serie }}" aria-describedby="detalle-{{ serie }}"></canvas>
+                        <p id="detalle-{{ serie }}" class="nota-demanda"></p>
+                    </figure>
+                    {% endfor %}
+                </div>
+            </div>
         </section>
     </main>
 </body>

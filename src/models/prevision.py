@@ -5,12 +5,24 @@ from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 from models.modelo_demanda import ModeloDemanda
 
 RETARDOS = (1, 2, 3)
+MODELOS_DEMANDA = {
+    "Bosque aleatorio": ModeloDemanda,
+    "Regresión Ridge": lambda: ModeloDemanda(regresor=Ridge()),
+}
+
+
+def crear_modelos_demanda(nombre: str | None = None) -> dict[str, ModeloDemanda]:
+    """Crea un modelo por nombre o todos los modelos disponibles."""
+    if nombre is not None and nombre not in MODELOS_DEMANDA:
+        raise ValueError(f"Modelo no soportado: {nombre}")
+    nombres = MODELOS_DEMANDA if nombre is None else (nombre,)
+    return {clave: MODELOS_DEMANDA[clave]() for clave in nombres}
 
 
 def entrenar_modelos(
-    entrenamiento: pd.DataFrame,
+    entrenamiento: pd.DataFrame, *, nombre_modelo: str | None = None
 ) -> tuple[dict[str, ModeloDemanda], pd.DataFrame]:
-    """Entrena dos modelos autorregresivos con las observaciones de entrenamiento."""
+    """Entrena el modelo seleccionado o ambos con los mismos retardos."""
     if len(entrenamiento) < max(RETARDOS) + 2:
         raise ValueError("Se necesitan al menos cinco filas de entrenamiento.")
 
@@ -18,10 +30,7 @@ def entrenar_modelos(
     for retardo in RETARDOS:
         ejemplos[f"demanda_lag_{retardo}"] = ejemplos["demanda"].shift(retardo)
     ejemplos = ejemplos.iloc[max(RETARDOS) :]
-    modelos = {
-        "Bosque aleatorio": ModeloDemanda(),
-        "Regresión Ridge": ModeloDemanda(regresor=Ridge()),
-    }
+    modelos = crear_modelos_demanda(nombre_modelo)
     for modelo in modelos.values():
         modelo.entrenar(ejemplos)
     return modelos, ejemplos

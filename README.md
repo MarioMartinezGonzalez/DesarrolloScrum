@@ -24,6 +24,10 @@ Al abrirse, la ventana precarga el CSV de demostración `data/demo/demanda_demo.
 
 `uv run desarrolloscrum` inicia el visor web en `http://127.0.0.1:8765`. Ábrelo en el navegador desde el mismo equipo y pulsa **Abrir CSV** para consultar las columnas, la gráfica y las primeras filas. El visor usa líneas para series temporales y barras para categorías. El selector **Gráfica** permite ver la distribución de la serie en un histograma o un diagrama de caja cuando hay suficientes observaciones.
 
+Para prever la demanda desde el navegador, abre un CSV con fecha, demanda real y demanda programada, como los del campus con columnas `Hora`, `Real` y `Programada`. En **Previsión de demanda**, elige el modelo y el porcentaje de filas que formarán la ventana final del archivo. El modelo se entrena con la demanda real de las filas anteriores y genera una predicción para cada paso de la ventana.
+
+El visor muestra la demanda real, la programada y la prevista en tres gráficas individuales y en una comparativa. Cada una tiene su propio selector de granularidad. Las vistas por hora, día y mes muestran la media de cada intervalo. El MAE y el RMSE se calculan sobre los valores reales observados en la ventana.
+
 ## Preparación de datos de demanda
 
 `data.carga_csv.cargar_csv()` carga y limpia un CSV de demanda. Su resultado se puede pasar a `data.serie_temporal.preparar_serie_temporal()`, que genera los retardos de demanda y devuelve el entrenamiento y la validación en orden cronológico. Por defecto utiliza las tres observaciones anteriores y reserva el 20 % de las filas utilizables más recientes para validación.

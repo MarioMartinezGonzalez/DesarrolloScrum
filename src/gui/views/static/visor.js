@@ -9,6 +9,23 @@ const resultado = document.querySelector("#resultado-prevision");
 const formato = new Intl.NumberFormat("es-ES", { maximumFractionDigits: 3 });
 let observadorGrafica;
 let peticionVista;
+const graficasDemanda = [...resultado.querySelectorAll("[data-serie-demanda]")];
+const serieDemanda = {
+    real: "#166b54",
+    programada: "#355f9c",
+    prevista: "#9b491e",
+};
+const fechaCorta = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "UTC", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit",
+});
+const fechaCompleta = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "UTC", dateStyle: "short", timeStyle: "short",
+});
+const fechaMes = new Intl.DateTimeFormat("es-ES", {
+    timeZone: "UTC", month: "short", year: "numeric",
+});
+let datosDemanda;
+const datosAgrupados = new Map();
 
 archivo.addEventListener("change", async () => {
     peticionVista?.abort();
@@ -360,13 +377,14 @@ function acortar(ctx, texto, ancho) {
 }
 
 
-botonPredecir.addEventListener("click", async () => {
+document.querySelector("#formulario-prevision").addEventListener("submit", async (evento) => {
+    evento.preventDefault();
     const seleccionado = archivo.files[0];
     if (!seleccionado) return;
     botonPredecir.disabled = true;
     resultado.hidden = true;
     metricas.replaceChildren();
-    estado.textContent = "Entrenando modelos…";
+    estado.textContent = "Entrenando el modelo y generando la previsión…";
 
     try {
         const respuesta = await fetch("/api/predecir", {
@@ -375,6 +393,8 @@ botonPredecir.addEventListener("click", async () => {
             body: JSON.stringify({
                 csv_contenido: await seleccionado.text(),
                 metodo_nulos: document.querySelector("#select-nulos").value,
+                nombre_modelo: document.querySelector("#select-modelo").value,
+                proporcion_validacion: document.querySelector("#porcentaje-validacion").valueAsNumber / 100,
             }),
         });
         const datos = await respuesta.json();
@@ -383,10 +403,22 @@ botonPredecir.addEventListener("click", async () => {
             estado.textContent = datos.mensaje;
             return;
         }
-        estado.textContent = `Entrenamiento: ${datos.total_entrenamiento} filas · Validación: ${datos.total_validacion} filas`;
-        renderizarMetricas(datos.metricas);
+        const curvas = datos.series_demanda;
+        const tiempos = curvas.fechas.map((fecha) => Date.parse(`${fecha}Z`));
+        datosDemanda = { ...curvas, tiempos };
+        datosAgrupados.clear();
+        const inicio = fechaCompleta.format(tiempos[0]);
+        const fin = fechaCompleta.format(tiempos.at(-1));
+        estado.textContent = `Ventana del ${inicio} al ${fin} · ${datos.total_entrenamiento} filas de entrenamiento · ${datos.total_validacion} pasos previstos`;
+        const { MAE, RMSE } = datos.metricas;
+        const tarjeta = elemento("p", "metrica");
+        tarjeta.append(
+            elemento("strong", "", datos.modelo),
+            document.createTextNode(` · MAE ${numero(MAE)} · RMSE ${numero(RMSE)}`),
+        );
+        metricas.appendChild(tarjeta);
         resultado.hidden = false;
-        renderizarGraficaComparativa(datos.grafica_comparativa);
+        graficasDemanda.forEach(dibujarDemanda);
     } catch {
         if (archivo.files[0] === seleccionado) estado.textContent = "No se pudo completar la previsión.";
     } finally {
@@ -394,82 +426,130 @@ botonPredecir.addEventListener("click", async () => {
     }
 });
 
-function renderizarMetricas(valoresPorModelo) {
-    for (const [modelo, valores] of Object.entries(valoresPorModelo)) {
-        const tarjeta = elemento("p", "metrica");
-        tarjeta.append(
-            elemento("strong", "", modelo),
-            document.createTextNode(` · MAE ${numero(valores.MAE)} · RMSE ${numero(valores.RMSE)}`),
-        );
-        metricas.appendChild(tarjeta);
-    }
+for (const grafica of graficasDemanda) {
+    grafica.querySelector("select").addEventListener("change", () => dibujarDemanda(grafica));
 }
 
-function renderizarGraficaComparativa(grafica) {
-  const canvas = document.getElementById("canvas-comparativa");
-  const tituloEl = document.getElementById("titulo-grafica");
-  const leyendaEl = document.getElementById("leyenda-grafica");
-  if (!canvas || !grafica || !Array.isArray(grafica.series)) return;
+new ResizeObserver(() => {
+    if (!resultado.hidden) graficasDemanda.forEach(dibujarDemanda);
+}).observe(resultado);
 
-  if (tituloEl) tituloEl.textContent = grafica.titulo;
+function agruparDemanda(granularidad) {
+    if (granularidad === "original") return datosDemanda;
+    if (datosAgrupados.has(granularidad)) return datosAgrupados.get(granularidad);
 
-  const ctx = canvas.getContext("2d");
-  const ancho = canvas.clientWidth;
-  const alto = canvas.clientHeight;
-  const dpr = devicePixelRatio || 1;
-  canvas.width = Math.round(ancho * dpr);
-  canvas.height = Math.round(alto * dpr);
-  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-  const margen = { top: 24, right: 24, bottom: 44, left: 68 };
-  const areaAncho = ancho - margen.left - margen.right;
-  const areaAlto = alto - margen.top - margen.bottom;
-
-  ctx.clearRect(0, 0, ancho, alto);
-
-  const ejeX = grafica.eje_x || [];
-  const minY = grafica.rango_y.min;
-  const maxY = grafica.rango_y.max === minY ? minY + 1 : grafica.rango_y.max;
-  const totalX = Math.max(ejeX.length - 1, 1);
-
-  const indiceFecha = new Map(ejeX.map((f, idx) => [f, idx]));
-  const coordX = (idx) => margen.left + (idx / totalX) * areaAncho;
-  const coordY = (val) =>
-    margen.top + areaAlto - ((val - minY) / (maxY - minY)) * areaAlto;
-
-  // Ejes base
-  ctx.strokeStyle = "#cbd5e1";
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  ctx.moveTo(margen.left, margen.top);
-  ctx.lineTo(margen.left, alto - margen.bottom);
-  ctx.lineTo(ancho - margen.right, alto - margen.bottom);
-  ctx.stroke();
-
-  // Dibujo de cada serie (histórico, real y predicciones de modelos)
-  if (leyendaEl) leyendaEl.innerHTML = "";
-
-  grafica.series.forEach((serie) => {
-    ctx.save();
-    ctx.strokeStyle = serie.color || "#1f77b4";
-    ctx.lineWidth = serie.id === "real" ? 2.5 : 2;
-    ctx.setLineDash(serie.estilo === "discontinua" ? [6, 4] : []);
-
-    ctx.beginPath();
-    serie.fechas.forEach((fecha, i) => {
-      const x = coordX(indiceFecha.get(fecha) ?? i);
-      const y = coordY(serie.valores[i]);
-      if (i === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
+    const nombres = Object.keys(serieDemanda);
+    const intervalos = { hora: 3_600_000, dia: 86_400_000 };
+    const grupos = new Map();
+    datosDemanda.tiempos.forEach((tiempo, i) => {
+        let inicio;
+        if (granularidad === "mes") {
+            const fecha = new Date(tiempo);
+            inicio = Date.UTC(fecha.getUTCFullYear(), fecha.getUTCMonth());
+        } else {
+            const intervalo = intervalos[granularidad];
+            inicio = Math.floor(tiempo / intervalo) * intervalo;
+        }
+        if (!grupos.has(inicio)) grupos.set(inicio, nombres.map(() => ({ total: 0, cantidad: 0 })));
+        grupos.get(inicio).forEach((grupo, indice) => {
+            const valor = datosDemanda[nombres[indice]][i];
+            if (valor === null) return;
+            grupo.total += valor;
+            grupo.cantidad += 1;
+        });
     });
-    ctx.stroke();
-    ctx.restore();
 
-    if (leyendaEl) {
-      const item = document.createElement("span");
-      item.style.color = serie.color;
-      item.style.marginRight = "16px";
-      item.textContent = `● ${serie.nombre}`;
-      leyendaEl.appendChild(item);
+    const agrupadas = { tiempos: [...grupos.keys()], real: [], programada: [], prevista: [] };
+    for (const gruposSeries of grupos.values()) {
+        gruposSeries.forEach(({ total, cantidad }, indice) => {
+            agrupadas[nombres[indice]].push(cantidad ? total / cantidad : null);
+        });
     }
-  });
+    datosAgrupados.set(granularidad, agrupadas);
+    return agrupadas;
+}
+
+function dibujarDemanda(grafica) {
+    const serie = grafica.dataset.serieDemanda;
+    const nombres = serie === "comparativa" ? Object.keys(serieDemanda) : [serie];
+    const granularidad = grafica.querySelector("select").value;
+    const datos = agruparDemanda(granularidad);
+    const { tiempos } = datos;
+    const canvas = grafica.querySelector("canvas");
+    const { clientWidth: ancho, clientHeight: alto } = canvas;
+    if (!ancho || !alto) return;
+
+    const ctx = canvas.getContext("2d");
+    const dpr = devicePixelRatio || 1;
+    canvas.width = Math.round(ancho * dpr);
+    canvas.height = Math.round(alto * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.font = "12px system-ui";
+
+    let minimo = Infinity;
+    let maximo = -Infinity;
+    for (const nombre of nombres) {
+        for (const valor of datos[nombre]) {
+            if (valor === null) continue;
+            minimo = Math.min(minimo, valor);
+            maximo = Math.max(maximo, valor);
+        }
+    }
+
+    const escalaY = escala([minimo, maximo]);
+    const anchoEtiquetas = Math.max(...escalaY.marcas.map((valor) => ctx.measureText(numero(valor)).width));
+    const izquierda = Math.ceil(anchoEtiquetas) + 10;
+    const derecha = ancho - 12;
+    const arriba = 9;
+    const abajo = alto - 27;
+    const inicio = tiempos[0];
+    const amplitud = tiempos.at(-1) - inicio;
+    const x = (tiempo) => amplitud
+        ? izquierda + (tiempo - inicio) / amplitud * (derecha - izquierda)
+        : (izquierda + derecha) / 2;
+    const y = (valor) => abajo - escalaY.proporcion(valor) * (abajo - arriba);
+    ctx.fillStyle = "#555951";
+    ctx.strokeStyle = "#d7d6ca";
+    ctx.textAlign = "right";
+    ctx.textBaseline = "middle";
+    for (const valor of escalaY.marcas) {
+        const posicion = y(valor);
+        trazo(ctx, izquierda, posicion, derecha, posicion);
+        ctx.fillText(numero(valor), izquierda - 5, posicion);
+    }
+
+    for (const nombre of nombres) {
+        const valores = datos[nombre];
+        const color = serieDemanda[nombre];
+        ctx.strokeStyle = color;
+        ctx.lineWidth = 1.65;
+        ctx.setLineDash(nombre === "prevista" ? [5, 3] : []);
+        ctx.beginPath();
+        valores.forEach((valor, i) => {
+            if (valor === null) return;
+            if (i === 0 || valores[i - 1] === null) ctx.moveTo(x(tiempos[i]), y(valor));
+            else ctx.lineTo(x(tiempos[i]), y(valor));
+        });
+        ctx.stroke();
+        valores.forEach((valor, i) => {
+            if (valor !== null && valores[i - 1] == null && valores[i + 1] == null) {
+                circulo(ctx, x(tiempos[i]), y(valor), 2.5, color);
+            }
+        });
+    }
+
+    ctx.fillStyle = "#555951";
+    ctx.textBaseline = "top";
+    const formateador = granularidad === "mes" ? fechaMes : fechaCorta;
+    const cantidad = Math.min(tiempos.length, Math.max(1, Math.floor((derecha - izquierda) / 105)));
+    for (let i = 0; i < cantidad; i += 1) {
+        const indice = cantidad === 1 ? 0 : Math.round(i * (tiempos.length - 1) / (cantidad - 1));
+        ctx.textAlign = cantidad === 1 ? "center" : i === 0 ? "left" : i === cantidad - 1 ? "right" : "center";
+        ctx.fillText(formateador.format(tiempos[indice]), x(tiempos[indice]), abajo + 7);
+    }
+
+    const unidad = granularidad === "original" ? "paso" : "intervalo";
+    const sufijo = granularidad === "original" ? " del CSV" : "";
+    grafica.querySelector(".nota-demanda").textContent =
+        `${tiempos.length} ${unidad}${tiempos.length === 1 ? "" : "s"}${sufijo}`;
 }

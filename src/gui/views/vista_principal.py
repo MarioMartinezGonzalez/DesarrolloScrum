@@ -4,8 +4,18 @@ from pathlib import Path
 
 from flask import Flask, jsonify, render_template, request
 
-from data.carga_csv import COLUMNAS_DEMANDA, COLUMNAS_FECHA, cargar_csv, leer_tabla_csv
-from gui.controllers.controlador_prediccion import ControladorPrediccion
+from data.carga_csv import (
+    COLUMNAS_DEMANDA,
+    COLUMNAS_FECHA,
+    COLUMNAS_PROGRAMADA,
+    cargar_csv,
+    leer_tabla_csv,
+)
+from gui.controllers.controlador_prediccion import (
+    ControladorPrediccion,
+    comparar_demanda,
+)
+from models.prevision import MODELOS_DEMANDA
 
 from .graficas import numero_csv, preparar_grafica
 
@@ -20,6 +30,7 @@ def crear_aplicacion() -> Flask:
         MAX_CONTENT_LENGTH=LIMITE_CSV, TRUSTED_HOSTS=["127.0.0.1", "localhost"]
     )
     app.add_template_filter(_formato_celda, "formato_celda")
+    app.jinja_env.globals["modelos_demanda"] = tuple(MODELOS_DEMANDA)
 
     @app.get("/")
     def inicio():
@@ -64,6 +75,7 @@ def crear_aplicacion() -> Flask:
             return jsonify(exito=False, mensaje="Envía los datos de un CSV."), 400
         contenido = peticion.get("csv_contenido")
         metodo = peticion.get("metodo_nulos", "eliminar")
+        nombre_modelo = peticion.get("nombre_modelo")
         if not isinstance(contenido, str) or not contenido.strip():
             return jsonify(exito=False, mensaje="Selecciona un archivo CSV."), 400
         if metodo not in ("eliminar", "constante"):
@@ -77,8 +89,29 @@ def crear_aplicacion() -> Flask:
                 exito=False, mensaje="Proporción de validación inválida."
             ), 400
 
+        flujo = StringIO(contenido.removeprefix("\ufeff"), newline="")
+        if nombre_modelo is not None:
+            if (
+                not isinstance(nombre_modelo, str)
+                or nombre_modelo not in MODELOS_DEMANDA
+            ):
+                return jsonify(
+                    exito=False, mensaje="Elige un modelo de previsión válido."
+                ), 400
+            try:
+                return jsonify(
+                    comparar_demanda(
+                        flujo,
+                        nombre_modelo=nombre_modelo,
+                        metodo_nulos=metodo,
+                        proporcion_validacion=proporcion,
+                    )
+                )
+            except ValueError as error:
+                return jsonify(exito=False, mensaje=str(error)), 400
+
         resultado = ControladorPrediccion().ejecutar_prediccion(
-            StringIO(contenido.removeprefix("\ufeff"), newline=""),
+            flujo,
             metodo_nulos=metodo,
             constante=0.0 if metodo == "constante" else None,
             proporcion_validacion=proporcion,
@@ -93,10 +126,11 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
     cabecera, filas, metadatos = leer_tabla_csv(flujo)
     nombres = {campo.casefold() for campo in cabecera}
     formato_demanda = bool(nombres & COLUMNAS_FECHA and nombres & COLUMNAS_DEMANDA)
+    programada = bool(nombres & COLUMNAS_PROGRAMADA)
     unidad = metadatos.get("magnitud") or metadatos.get("magnitudes", "")
     periodo = ""
     descartadas = 0
-    if formato_demanda:
+    if formato_demanda and not programada:
         flujo.seek(0)
         datos = cargar_csv(flujo)
         descartadas = len(filas) - len(datos)
@@ -122,7 +156,8 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
         "columnas_numericas": columnas_numericas,
         "filas": filas[:FILAS_VISTA_PREVIA],
         "grafica": grafica,
-        "pronosticable": formato_demanda or {"hora", "real"}.issubset(nombres),
+        "pronosticable": programada
+        and (formato_demanda or {"hora", "real"}.issubset(nombres)),
     }
 
 

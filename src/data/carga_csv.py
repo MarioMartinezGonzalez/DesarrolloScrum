@@ -9,6 +9,7 @@ import pandas as pd
 
 COLUMNAS_FECHA = {"fecha", "meses", "año"}
 COLUMNAS_DEMANDA = {"demanda", "demanda (gwh)"}
+COLUMNAS_PROGRAMADA = {"programada", "demanda programada", "demanda programada (gwh)"}
 METADATOS_INICIALES = {
     "informe",
     "título",
@@ -73,28 +74,37 @@ def cargar_csv(
     return limpios
 
 
-def leer_demanda_csv(ruta: str | PathLike[str] | TextIO) -> pd.DataFrame:
-    """Convierte fecha y demanda real, conservando las celdas inválidas como nulas."""
+def leer_demanda_csv(
+    ruta: str | PathLike[str] | TextIO, *, incluir_programada: bool = False
+) -> pd.DataFrame:
+    """Convierte la demanda real y, si se solicita, la columna de demanda programada."""
     columnas = ["fecha", "demanda"]
+    if incluir_programada:
+        columnas.append("programada")
     try:
         if isinstance(ruta, (str, PathLike)):
             with Path(ruta).open(encoding="utf-8-sig", newline="") as archivo:
                 datos = pd.DataFrame(
-                    _leer_filas(archivo), columns=columnas, dtype="string"
+                    _leer_filas(archivo, incluir_programada),
+                    columns=columnas,
+                    dtype="string",
                 )
         else:
-            datos = pd.DataFrame(_leer_filas(ruta), columns=columnas, dtype="string")
+            datos = pd.DataFrame(
+                _leer_filas(ruta, incluir_programada), columns=columnas, dtype="string"
+            )
     except (csv.Error, UnicodeDecodeError) as error:
         raise ValueError("El fichero no es un CSV válido en UTF-8.") from error
 
     datos["fecha"] = _convertir_fechas(datos["fecha"].str.strip())
-    valores = datos["demanda"].str.strip().str.replace(",", ".", regex=False)
-    demanda = pd.to_numeric(valores, errors="coerce").astype("float64")
-    datos["demanda"] = demanda.where(demanda.ge(0) & demanda.lt(float("inf")))
+    for columna in columnas[1:]:
+        valores = datos[columna].str.strip().str.replace(",", ".", regex=False)
+        demanda = pd.to_numeric(valores, errors="coerce").astype("float64")
+        datos[columna] = demanda.where(demanda.ge(0) & demanda.lt(float("inf")))
     return datos
 
 
-def _leer_filas(archivo: TextIO) -> Iterator[tuple[str, str]]:
+def _leer_filas(archivo: TextIO, incluir_programada: bool) -> Iterator[tuple[str, ...]]:
     exportacion_ree = False
     for numero, linea in enumerate(archivo, start=1):
         if not linea.strip():
@@ -124,6 +134,18 @@ def _leer_filas(archivo: TextIO) -> Iterator[tuple[str, str]]:
                     raise ValueError(
                         "Las columnas de fecha y demanda deben ser únicas."
                     )
+                indices = fechas + demandas
+                if incluir_programada:
+                    programadas = [
+                        i
+                        for i, nombre in enumerate(nombres)
+                        if nombre in COLUMNAS_PROGRAMADA
+                    ]
+                    if len(programadas) != 1:
+                        raise ValueError(
+                            "El CSV debe incluir una única columna de demanda programada."
+                        )
+                    indices += programadas
                 filas = _leer_tabla(
                     archivo,
                     separador,
@@ -132,7 +154,7 @@ def _leer_filas(archivo: TextIO) -> Iterator[tuple[str, str]]:
                     exportacion_ree=exportacion_ree,
                 )
                 for fila in filas:
-                    yield fila[fechas[0]], fila[demandas[0]]
+                    yield tuple(fila[i] for i in indices)
                 return
         break
 

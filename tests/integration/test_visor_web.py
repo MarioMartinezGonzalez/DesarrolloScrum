@@ -121,3 +121,65 @@ def test_endpoint_rellena_nulos_y_devuelve_errores_controlados(cliente):
     respuesta = cliente.post("/api/predecir", json=peticion)
     assert respuesta.status_code == 400
     assert respuesta.get_json()["exito"] is False
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("modelo", ["Bosque aleatorio", "Regresión Ridge"])
+def test_compara_real_programada_y_prevision_en_toda_la_ventana(cliente, modelo):
+    lineas = [
+        f"2026-01-{dia:02d} 01:05,{'' if dia == 11 else 19000 + 100 * dia},"
+        f"99999,{21000 + 50 * dia}"
+        for dia in range(1, 13)
+    ]
+    csv = "\n".join(["Hora,Real,Prevista,Programada", *lineas])
+    vista = cliente.post("/", data={"archivo": (BytesIO(csv.encode()), "campus.csv")})
+    assert vista.status_code == 200
+    assert vista.data.count(b"data-serie-demanda=") == 4
+    assert b"data-pronosticable" in vista.data
+
+    peticion = {
+        "csv_contenido": csv,
+        "nombre_modelo": modelo,
+        "proporcion_validacion": 0.25,
+    }
+    respuesta = cliente.post("/api/predecir", json=peticion)
+    assert respuesta.status_code == 200
+    datos = respuesta.get_json()
+    assert datos["modelo"] == modelo
+    assert (datos["total_entrenamiento"], datos["total_validacion"]) == (9, 3)
+    series = datos["series_demanda"]
+    assert series["fechas"] == [f"2026-01-{dia}T01:05:00" for dia in range(10, 13)]
+    assert series["real"] == [20000, None, 20200]
+    assert series["programada"] == [21500, 21550, 21600]
+    assert len(series["prevista"]) == 3
+    assert datos["metricas"]["MAE"] == pytest.approx(
+        mean(
+            abs(real - prevista)
+            for real, prevista in zip(series["real"], series["prevista"])
+            if real is not None
+        )
+    )
+
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={**peticion, "csv_contenido": csv.replace(",20000,", ",40000,")},
+    )
+    assert respuesta.status_code == 200
+    assert respuesta.get_json()["series_demanda"]["prevista"] == series["prevista"]
+
+
+@pytest.mark.integration
+def test_comparacion_requiere_modelo_valido_y_demanda_programada(cliente):
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={"csv_contenido": CSV_COMPARATIVA, "nombre_modelo": "Otro"},
+    )
+    assert respuesta.status_code == 400
+    assert "modelo" in respuesta.get_json()["mensaje"]
+
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={"csv_contenido": CSV_COMPARATIVA, "nombre_modelo": "Regresión Ridge"},
+    )
+    assert respuesta.status_code == 400
+    assert "programada" in respuesta.get_json()["mensaje"]

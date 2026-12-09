@@ -2,20 +2,79 @@
 
 from collections.abc import Sequence
 from io import StringIO
-from math import isfinite
+from math import ceil, isfinite
 from pathlib import Path
 from typing import TextIO
 
 import pandas as pd
-from sklearn.linear_model import Ridge
+from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import preparar_serie_temporal
 from gui.views.grafica_comparativa import construir_grafica_comparativa
 from models.modelo_demanda import ModeloDemanda
-from models.prevision import RETARDOS, pronosticar
+from models.prevision import (
+    RETARDOS,
+    crear_modelos_demanda,
+    entrenar_modelos,
+    pronosticar,
+)
 from utils.metricas import calcular_metricas
+
+
+def comparar_demanda(
+    fuente_csv: TextIO,
+    *,
+    nombre_modelo: str,
+    metodo_nulos: str,
+    proporcion_validacion: float,
+) -> dict[str, object]:
+    """Compara la demanda real y programada con el pronóstico en la ventana final."""
+    datos = leer_demanda_csv(fuente_csv, incluir_programada=True)
+    if datos["fecha"].isna().any() or datos["fecha"].duplicated().any():
+        raise ValueError("Corrige las fechas inválidas o duplicadas del CSV.")
+    if not 0 < proporcion_validacion < 1:
+        raise ValueError("Proporción de validación inválida.")
+
+    corte = len(datos) - ceil(len(datos) * proporcion_validacion)
+    datos = datos.sort_values("fecha", ignore_index=True)
+    validacion = datos.iloc[corte:]
+    observadas = validacion["demanda"].notna().to_numpy()
+    if not observadas.any():
+        raise ValueError("La ventana seleccionada no contiene demanda real válida.")
+    if not validacion["programada"].notna().any():
+        raise ValueError(
+            "La ventana seleccionada no contiene demanda programada válida."
+        )
+
+    entrenamiento = preprocesar_demanda(
+        datos.iloc[:corte][["fecha", "demanda"]], metodo_nulos, constante=0.0
+    )
+    modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
+    prevista = pronosticar(
+        modelos[nombre_modelo], entrenamiento["demanda"], pasos=len(validacion)
+    )
+    reales = validacion["demanda"].to_numpy()[observadas]
+    evaluadas = pd.Series(prevista).to_numpy()[observadas]
+    return {
+        "exito": True,
+        "modelo": nombre_modelo,
+        "total_entrenamiento": len(entrenamiento),
+        "total_validacion": len(validacion),
+        "metricas": {
+            "MAE": float(mean_absolute_error(reales, evaluadas)),
+            "RMSE": float(root_mean_squared_error(reales, evaluadas)),
+        },
+        "series_demanda": {
+            "fechas": validacion["fecha"].map(pd.Timestamp.isoformat).tolist(),
+            "real": [v if isfinite(v) else None for v in validacion["demanda"]],
+            "programada": [
+                v if isfinite(v) else None for v in validacion["programada"]
+            ],
+            "prevista": prevista,
+        },
+    }
 
 
 class ControladorPrediccion:
@@ -148,21 +207,7 @@ class ControladorPrediccion:
                 retardos=retardos,
                 proporcion_validacion=proporcion_validacion,
             )
-            modelos_disponibles: dict[str, ModeloDemanda] = {
-                "Bosque aleatorio": ModeloDemanda(),
-                "Regresión Ridge": ModeloDemanda(regresor=Ridge()),
-            }
-            if nombre_modelo is not None:
-                if nombre_modelo not in modelos_disponibles:
-                    return {
-                        "exito": False,
-                        "ok": False,
-                        "mensaje": f"Modelo no soportado: {nombre_modelo}",
-                    }
-                modelos_objetivo = {nombre_modelo: modelos_disponibles[nombre_modelo]}
-            else:
-                modelos_objetivo = modelos_disponibles
-
+            modelos_objetivo = crear_modelos_demanda(nombre_modelo)
             for modelo in modelos_objetivo.values():
                 modelo.entrenar(entrenamiento)
         except ValueError as error:
