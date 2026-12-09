@@ -32,7 +32,7 @@ def test_consola_reintenta_preprocesado_y_evalua_ambos_modelos(
     assert "Error de preprocesado" in salida
     assert "7 filas de entrenamiento y 3 de test" in salida
     assert "Observaciones reales para evaluar el test: 2" in salida
-    for modelo in ("Bosque aleatorio", "Regresión Ridge"):
+    for modelo in ("Random Forest", "Regresión lineal"):
         assert f"{modelo} | Entrenamiento: MAE" in salida
         assert f"{modelo} | Test: MAE" in salida
 
@@ -80,7 +80,7 @@ def test_consola_no_interactiva_no_pide_respuestas(tmp_path, monkeypatch, capsys
     assert "Preprocesado (eliminar): 400 filas" in salida
     assert "Entrenamiento:" in salida and "Test:" in salida
     assert "Modelo" in salida and "MAPE" in salida
-    for modelo in ("Bosque aleatorio", "Regresión Ridge"):
+    for modelo in ("Random Forest", "Regresión lineal"):
         assert modelo in salida
 
 

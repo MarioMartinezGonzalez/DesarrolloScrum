@@ -20,8 +20,8 @@ def series_ejemplo():
         }
     )
     predicciones = {
-        "Bosque aleatorio": [21900.0, 21600.0],
-        "Regresión Ridge": [22100.0, 21400.0],
+        "Random Forest": [21900.0, 21600.0],
+        "Regresión lineal": [22100.0, 21400.0],
     }
     return historico, validacion, predicciones
 
@@ -42,8 +42,8 @@ class TestGraficaComparativa:
         assert len(resultado["series"]) == 4
         assert resultado["total_puntos_validacion"] == 2
         assert resultado["modelos_comparados"] == [
-            "Bosque aleatorio",
-            "Regresión Ridge",
+            "Random Forest",
+            "Regresión lineal",
         ]
         assert resultado["rango_y"] == {"min": 20000.0, "max": 22100.0}
         assert len(resultado["eje_x"]) == 5
@@ -55,7 +55,7 @@ class TestGraficaComparativa:
         resultado = construir_grafica_comparativa(
             historico=historico_vacio,
             validacion=validacion,
-            predicciones_modelos={"Bosque aleatorio": [21900.0, 21600.0]},
+            predicciones_modelos={"Random Forest": [21900.0, 21600.0]},
         )
 
         # Solo 1 real + 1 modelo = 2 series
@@ -69,7 +69,7 @@ class TestGraficaComparativa:
             construir_grafica_comparativa(
                 historico=historico,
                 validacion=validacion,
-                predicciones_modelos={"Bosque aleatorio": [21900.0]},
+                predicciones_modelos={"Random Forest": [21900.0]},
             )
 
     def test_falla_si_faltan_columnas_requeridas(self, series_ejemplo):
@@ -90,5 +90,5 @@ class TestGraficaComparativa:
             construir_grafica_comparativa(
                 historico=historico,
                 validacion=validacion,
-                predicciones_modelos={"Regresión Ridge": [22000.0, float("nan")]},
+                predicciones_modelos={"Regresión lineal": [22000.0, float("nan")]},
             )

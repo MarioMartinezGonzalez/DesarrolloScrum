@@ -10,145 +10,172 @@
 </head>
 <body>
     <a class="salto" href="#contenido">Saltar al contenido</a>
-    <main class="ancho" id="contenido">
-        <header class="apertura">
-            <div>
-                <h1>Series de energía</h1>
-                <p>Consulta datos de demanda, generación o almacenamiento eléctrico.</p>
-            </div>
+    <header class="barra-app">
+        <div class="ancho barra-interior">
+            <h1>Series de energía</h1>
             <form method="post" enctype="multipart/form-data" id="carga">
-                <label class="boton">
-                    Abrir CSV <span class="icono-archivo" aria-hidden="true"></span>
+                <label class="boton boton-carga">
+                    Abrir CSV
                     <input type="file" name="archivo" accept=".csv,text/csv" required aria-label="Abrir CSV">
                 </label>
-                <noscript><button type="submit">Cargar archivo</button></noscript>
+                <noscript><button class="boton boton-carga" type="submit">Cargar archivo</button></noscript>
             </form>
-        </header>
+        </div>
+    </header>
 
-        <div id="vista-previa">
-        {% if error %}<p role="alert" class="aviso">{{ error }}</p>{% endif %}
-        {% if resumen %}
-        <div class="paneles"{% if resumen.pronosticable %} data-pronosticable{% endif %}>
-            <section class="serie" aria-labelledby="titulo-serie">
-                <header class="serie-cabecera">
-                    <h2 id="titulo-serie">{{ resumen.titulo }}</h2>
+    <main class="ancho" id="contenido">
+        <p id="estado-carga" class="estado-carga" role="status"></p>
+        <div class="espacio-trabajo">
+            <div id="vista-previa">
+                {% if error %}<p role="alert" class="aviso">{{ error }}</p>{% endif %}
+                {% if resumen %}
+                <section class="visor" aria-labelledby="titulo-serie"{% if resumen.pronosticable %} data-pronosticable{% endif %}>
+                    <header class="archivo-cabecera">
+                        <div>
+                            <h2 id="titulo-serie">{{ resumen.titulo | replace('_', ' ') }}</h2>
+                            <p class="archivo-nombre">{{ resumen.archivo }}</p>
+                        </div>
+                        <dl class="archivo-datos">
+                            <div><dt>Observaciones</dt><dd class="cifra">{{ resumen.registros | formato_celda }}</dd></div>
+                            {% if resumen.unidad %}<div><dt>Unidad</dt><dd>{{ resumen.unidad }}</dd></div>{% endif %}
+                            <div><dt>{{ 'Periodo' if resumen.es_periodo or resumen.grafica.tipo == 'linea' else 'Primera y última fila' }}</dt><dd>{{ resumen.periodo }}</dd></div>
+                            {% if resumen.descartadas %}<div><dt>Filas descartadas</dt><dd>{{ resumen.descartadas | formato_celda }}</dd></div>{% endif %}
+                            {% if resumen.faltantes %}<div><dt>Celdas sin dato</dt><dd>{{ resumen.faltantes | formato_celda }}</dd></div>{% endif %}
+                        </dl>
+                    </header>
                     {% if resumen.grafica.series %}
-                    <div class="controles-grafica">
-                        {% if resumen.grafica.series | length > 1 %}
-                        <label class="seleccion"><span>Serie</span>
-                            <select id="serie">
-                                {% for variable in resumen.grafica.series %}<option value="{{ loop.index0 }}">{{ variable.nombre }}</option>{% endfor %}
-                            </select>
-                        </label>
-                        {% endif %}
-                        <label class="seleccion seleccion-tipo"><span>Gráfica</span>
-                            <select id="tipo-grafica">
-                                {% if resumen.grafica.tipo == 'linea' %}<option value="linea" selected>Serie temporal</option>{% endif %}
-                                {% if resumen.grafica.tipo == 'barras' %}<option value="barras" selected>Barras por categoría</option>{% endif %}
-                                <option value="histograma"{% if resumen.grafica.tipo == 'histograma' %} selected{% endif %}>Histograma</option>
-                                <option value="caja"{% if resumen.grafica.tipo == 'caja' %} selected{% endif %}>Diagrama de caja</option>
-                            </select>
-                        </label>
-                    </div>
-                    {% endif %}
-                </header>
-                {% if resumen.grafica.series %}
-                <figure aria-labelledby="titulo-serie" data-unidad="{{ resumen.unidad }}">
-                    <div class="lectura"><strong id="leyenda">{{ resumen.grafica.series[0].nombre }}</strong><output id="lectura-punto"></output></div>
-                    <canvas id="grafica" role="img" tabindex="0" aria-label="Gráfica de la serie en el orden de las filas. Usa las flechas para consultar los puntos."></canvas>
-                    <div id="barras" class="barras" role="region" aria-label="Comparación por categoría" tabindex="0" hidden></div>
-                </figure>
-                <script type="application/json" id="datos-grafica">{{ resumen.grafica | tojson }}</script>
-                {% else %}
-                <p class="sin-grafica">El archivo no contiene una serie numérica. Puedes consultar sus columnas en la tabla.</p>
-                {% endif %}
-            </section>
-            <aside class="resumen" aria-labelledby="titulo-archivo">
-                <h2 id="titulo-archivo">Ficha del archivo</h2>
-                <p class="archivo">{{ resumen.archivo }}</p>
-                <dl>
-                    <div class="medida"><dt>Observaciones</dt><dd class="cifra">{{ resumen.registros }}</dd></div>
-                    {% if resumen.unidad %}<div class="medida"><dt>Unidad</dt><dd class="unidad">{{ resumen.unidad }}</dd></div>{% endif %}
-                    <div class="periodo"><dt>{{ 'Periodo' if resumen.es_periodo else 'Primera y última fila' }}</dt><dd>{{ resumen.periodo }}</dd></div>
-                    {% if resumen.descartadas %}<div class="periodo"><dt>Filas descartadas</dt><dd>{{ resumen.descartadas }}</dd></div>{% endif %}
-                    {% if resumen.faltantes %}<div class="periodo"><dt>Celdas sin dato</dt><dd>{{ resumen.faltantes }}</dd></div>{% endif %}
-                </dl>
-            </aside>
-        </div>
-        <section class="tabla" aria-labelledby="titulo-tabla">
-            <header><h2 id="titulo-tabla">Vista previa de los datos</h2><p id="recuento-filas">{{ [resumen.filas | length, 6] | min }} de {{ resumen.registros }} filas</p></header>
-            <div class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de observaciones">
-                <table id="observaciones" data-total="{{ resumen.registros }}">
-                    <thead><tr>{% for columna in resumen.cabecera %}<th scope="col"{% if loop.index0 in resumen.columnas_numericas %} class="numerica"{% endif %}>{{ columna }}</th>{% endfor %}</tr></thead>
-                    <tbody>
-                        {% for fila in resumen.filas %}
-                        <tr{% if loop.index > 6 %} data-fila-extra hidden{% endif %}>
-                            {% for celda in fila %}
-                            {% if loop.index0 in resumen.columnas_numericas %}
-                            <td class="numerica" title="{{ celda }}">{{ celda | formato_celda }}</td>
-                            {% else %}<td>{{ celda }}</td>{% endif %}
-                            {% endfor %}
-                        </tr>
-                        {% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            {% if resumen.filas | length > 6 %}
-            <button type="button" class="ampliar" id="ampliar-tabla" aria-expanded="false" aria-controls="observaciones" hidden>Ver más filas</button>
-            {% endif %}
-        </section>
-        {% elif not error %}
-        <section class="vacio"><h2>Ningún archivo abierto</h2><p>El visor admite CSV separados por comas o puntos y coma.</p></section>
-        {% endif %}
-        </div>
-        <section id="panel-prevision" class="tabla" aria-labelledby="titulo-prevision" hidden>
-            <header><h2 id="titulo-prevision">Previsión de demanda</h2></header>
-            <form id="formulario-prevision" class="controles-grafica controles-prevision">
-                <label class="seleccion">Modelo predictivo
-                    <select id="select-modelo">
-                        {% for modelo in modelos_demanda %}<option>{{ modelo }}</option>{% endfor %}
-                    </select>
-                </label>
-                <label class="seleccion">Ventana final (%)
-                    <input type="number" id="porcentaje-validacion" min="1" max="99" value="20" required>
-                </label>
-                <label class="seleccion">Valores ausentes
-                    <select id="select-nulos">
-                        <option value="eliminar">Eliminar filas</option>
-                        <option value="constante">Rellenar con 0</option>
-                    </select>
-                </label>
-                <button class="ampliar" id="btn-predecir" type="submit">Entrenar y predecir</button>
-            </form>
-            <p id="mensaje-estado" role="status"></p>
-            <div id="panel-metricas"></div>
-            <div id="resultado-prevision" hidden>
-                <div class="leyenda-demanda" aria-label="Leyenda">
-                    <span data-color="real">Real</span>
-                    <span data-color="programada">Programada</span>
-                    <span data-color="prevista">Prevista</span>
-                </div>
-                <p class="nota-demanda">La vista por hora, día o mes muestra la media de cada intervalo.</p>
-                <div class="graficas-demanda">
-                    {% for serie, titulo in [('real', 'Demanda real'), ('programada', 'Demanda programada'), ('prevista', 'Demanda prevista'), ('comparativa', 'Comparativa de demanda')] %}
-                    <figure data-serie-demanda="{{ serie }}">
-                        <div class="cabecera-demanda">
-                            <h3 id="titulo-{{ serie }}">{{ titulo }}</h3>
-                            <label class="seleccion">
-                                <span>Granularidad<span class="solo-lectura"> de {{ titulo | lower }}</span></span>
-                                <select>
-                                    <option value="original">Original</option>
-                                    <option value="hora">Por hora</option>
-                                    <option value="dia">Por día</option>
-                                    <option value="mes">Por mes</option>
+                    <div class="exploracion">
+                        <div class="controles-grafica">
+                            {% if resumen.grafica.series | length > 1 %}
+                            <label class="seleccion"><span>Serie</span>
+                                <select id="serie">
+                                    {% for variable in resumen.grafica.series %}<option value="{{ loop.index0 }}">{{ variable.nombre }}</option>{% endfor %}
+                                </select>
+                            </label>
+                            {% endif %}
+                            <label class="seleccion"><span>Gráfica</span>
+                                <select id="tipo-grafica">
+                                    {% if resumen.grafica.tipo == 'linea' %}<option value="linea" selected>Serie temporal</option>{% endif %}
+                                    {% if resumen.grafica.tipo == 'barras' %}<option value="barras" selected>Barras por categoría</option>{% endif %}
+                                    <option value="histograma"{% if resumen.grafica.tipo == 'histograma' %} selected{% endif %}>Histograma</option>
+                                    <option value="caja"{% if resumen.grafica.tipo == 'caja' %} selected{% endif %}>Diagrama de caja</option>
                                 </select>
                             </label>
                         </div>
-                        <canvas role="img" aria-labelledby="titulo-{{ serie }}" aria-describedby="detalle-{{ serie }}"></canvas>
-                        <p id="detalle-{{ serie }}" class="nota-demanda"></p>
-                    </figure>
-                    {% endfor %}
+                        <figure aria-labelledby="titulo-serie" data-unidad="{{ resumen.unidad }}">
+                            <div class="lectura"><strong id="leyenda">{{ resumen.grafica.series[0].nombre }}</strong><output id="lectura-punto"></output></div>
+                            <canvas id="grafica" role="img" tabindex="0" aria-label="Gráfica de la serie en el orden de las filas. Usa las flechas para consultar los puntos."></canvas>
+                            <div id="barras" class="barras" role="region" aria-label="Comparación por categoría" tabindex="0" hidden></div>
+                        </figure>
+                        <script type="application/json" id="datos-grafica">{{ resumen.grafica | tojson }}</script>
+                    </div>
+                    {% else %}
+                    <p class="sin-grafica">El archivo no contiene una serie numérica. Puedes consultar sus columnas en la tabla.</p>
+                    {% endif %}
+                    <details class="tabla">
+                        <summary id="titulo-tabla">Vista previa de los datos</summary>
+                        <p id="recuento-filas">{{ [resumen.filas | length, 6] | min }} de {{ resumen.registros | formato_celda }} filas</p>
+                        <div class="tabla-scroll" tabindex="0" role="region" aria-label="Tabla de observaciones">
+                            <table id="observaciones" data-total="{{ resumen.registros }}">
+                                <thead><tr>{% for columna in resumen.cabecera %}<th scope="col"{% if loop.index0 in resumen.columnas_numericas %} class="numerica"{% endif %}>{{ columna }}</th>{% endfor %}</tr></thead>
+                                <tbody>
+                                    {% for fila in resumen.filas %}
+                                    <tr{% if loop.index > 6 %} data-fila-extra hidden{% endif %}>
+                                        {% for celda in fila %}
+                                        {% if loop.index0 in resumen.columnas_numericas %}
+                                        <td class="numerica" title="{{ celda }}">{{ celda | formato_celda }}</td>
+                                        {% else %}<td>{{ celda }}</td>{% endif %}
+                                        {% endfor %}
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                        {% if resumen.filas | length > 6 %}
+                        <button type="button" class="boton boton-secundario" id="ampliar-tabla" aria-expanded="false" aria-controls="observaciones" hidden>Ver más filas</button>
+                        {% endif %}
+                    </details>
+                </section>
+                {% elif not error %}
+                <section class="vacio">
+                    <h2>Abre un CSV para empezar</h2>
+                    <p>Explora series de demanda, generación o almacenamiento eléctrico.</p>
+                    <p>Para generar una previsión, el archivo debe incluir la fecha, la demanda real y la programada.</p>
+                </section>
+                {% endif %}
+            </div>
+
+            <aside id="panel-prevision" class="panel-prevision" aria-labelledby="titulo-prevision" hidden>
+                <h2 id="titulo-prevision">Previsión de demanda</h2>
+                <form id="formulario-prevision">
+                    <label class="seleccion">Modelo predictivo
+                        <select id="select-modelo">
+                            {% for modelo in modelos_demanda %}<option>{{ modelo }}</option>{% endfor %}
+                        </select>
+                    </label>
+                    <div class="campo-horizonte">
+                        <label class="seleccion">Horizonte
+                            <input type="number" id="horizonte" min="1" max="168" value="24" required>
+                        </label>
+                        <label class="seleccion">Unidad<span class="solo-lectura"> del horizonte</span>
+                            <select id="unidad-horizonte">
+                                <option value="1">Horas</option>
+                                <option value="24">Días</option>
+                            </select>
+                        </label>
+                    </div>
+                    <label class="seleccion">Valores ausentes
+                        <select id="select-nulos">
+                            <option value="eliminar">Eliminar filas</option>
+                            <option value="constante">Rellenar con 0</option>
+                        </select>
+                    </label>
+                    <button class="boton boton-primario" id="btn-predecir" type="submit">Generar previsión</button>
+                </form>
+                <p id="mensaje-estado" role="status"></p>
+                <a id="enlace-resultados" href="#resultado-prevision" hidden>Ver resultados</a>
+            </aside>
+        </div>
+
+        <section id="resultado-prevision" class="resultado-prevision" aria-labelledby="titulo-resultado" hidden>
+            <header class="resultado-cabecera">
+                <div>
+                    <h2 id="titulo-resultado">Resultados de previsión</h2>
+                    <p id="detalle-ejecucion"></p>
                 </div>
+                <table id="panel-metricas">
+                    <caption class="solo-lectura">Errores en la ventana de previsión</caption>
+                    <thead><tr><th scope="col">Serie evaluada</th><th scope="col" class="numerica">MAE</th><th scope="col" class="numerica">RMSE</th></tr></thead>
+                    <tbody></tbody>
+                </table>
+            </header>
+            <div class="graficas-demanda">
+                {% for serie, titulo in [('comparativa', 'Comparativa de demanda'), ('real', 'Demanda real'), ('programada', 'Demanda programada'), ('prevista', 'Demanda prevista')] %}
+                <figure data-serie-demanda="{{ serie }}">
+                    <div class="cabecera-demanda">
+                        <h3 id="titulo-{{ serie }}">{{ titulo }}</h3>
+                        <label class="seleccion">
+                            <span>Granularidad<span class="solo-lectura"> de {{ titulo | lower }}</span></span>
+                            <select>
+                                <option value="original">Original</option>
+                                <option value="hora">Por hora</option>
+                                <option value="dia">Por día</option>
+                                <option value="mes">Por mes</option>
+                            </select>
+                        </label>
+                    </div>
+                    {% if serie == 'comparativa' %}
+                    <div class="leyenda-demanda" aria-label="Leyenda">
+                        <span data-color="real">Real</span>
+                        <span data-color="programada">Programada</span>
+                        <span data-color="prevista">Prevista</span>
+                        <span data-color="referencia_semanal" hidden>Referencia semanal</span>
+                    </div>
+                    {% endif %}
+                    <canvas role="img" aria-labelledby="titulo-{{ serie }}" aria-describedby="detalle-{{ serie }}"></canvas>
+                    <p id="detalle-{{ serie }}" class="nota-demanda"></p>
+                </figure>
+                {% endfor %}
             </div>
         </section>
     </main>

@@ -1,5 +1,6 @@
 import json
 import re
+from datetime import datetime, timedelta
 from io import BytesIO
 from pathlib import Path
 from statistics import mean
@@ -43,6 +44,13 @@ def test_inicio_sin_archivo_precargado(cliente):
     assert b'id="carga"' in respuesta.data
     assert b'id="vista-previa"' in respuesta.data
     assert b'id="btn-predecir"' in respuesta.data
+    html = respuesta.get_data(as_text=True)
+    selector = re.search(r'<select id="select-modelo">(.*?)</select>', html, re.DOTALL)
+    assert selector is not None
+    assert re.findall(r"<option>(.*?)</option>", selector.group(1)) == [
+        "Regresión lineal",
+        "Random Forest",
+    ]
 
 
 @pytest.mark.integration
@@ -88,8 +96,8 @@ def test_controlador_devuelve_grafica_comparativa():
     grafica = resultado["grafica_comparativa"]
     assert len(grafica["series"]) == 4
     assert grafica["modelos_comparados"] == [
-        "Bosque aleatorio",
-        "Regresión Ridge",
+        "Regresión lineal",
+        "Random Forest",
     ]
 
 
@@ -124,7 +132,7 @@ def test_endpoint_rellena_nulos_y_devuelve_errores_controlados(cliente):
 
 
 @pytest.mark.integration
-@pytest.mark.parametrize("modelo", ["Bosque aleatorio", "Regresión Ridge"])
+@pytest.mark.parametrize("modelo", ["Random Forest", "Regresión lineal"])
 def test_compara_real_programada_y_prevision_en_toda_la_ventana(cliente, modelo):
     lineas = [
         f"2026-01-{dia:02d} 01:05,{'' if dia == 11 else 19000 + 100 * dia},"
@@ -179,7 +187,68 @@ def test_comparacion_requiere_modelo_valido_y_demanda_programada(cliente):
 
     respuesta = cliente.post(
         "/api/predecir",
-        json={"csv_contenido": CSV_COMPARATIVA, "nombre_modelo": "Regresión Ridge"},
+        json={"csv_contenido": CSV_COMPARATIVA, "nombre_modelo": "Regresión lineal"},
     )
     assert respuesta.status_code == 400
     assert "programada" in respuesta.get_json()["mensaje"]
+
+
+@pytest.mark.integration
+@pytest.mark.parametrize("nombre_modelo", ["Regresión lineal", "Random Forest"])
+@pytest.mark.parametrize("horizonte", [1, 24, 96])
+def test_horizonte_temporal_y_referencia_semanal_sin_datos_de_test(
+    cliente, horizonte, nombre_modelo
+):
+    inicio = datetime(2026, 1, 1)
+    pasos = 28 * 24
+    filas = [
+        f"{inicio + timedelta(hours=i):%Y-%m-%d %H:%M},{1000 + i},{1200 + i}"
+        for i in range(pasos)
+    ]
+    csv = "\n".join(["Hora,Real,Programada", *filas])
+    peticion = {"csv_contenido": csv, "horizonte_horas": horizonte}
+
+    esperado = list(range(1000 + pasos - horizonte - 7 * 24, 1000 + pasos - 7 * 24))
+
+    cuerpo = {**peticion, "nombre_modelo": nombre_modelo}
+    estacional = cliente.post("/api/predecir", json=cuerpo)
+    assert estacional.status_code == 200
+    datos = estacional.get_json()
+    assert datos["modelo"] == nombre_modelo
+    assert datos["total_entrenamiento"] == pasos - horizonte
+    assert datos["total_validacion"] == horizonte
+    assert datos["series_demanda"]["referencia_semanal"] == esperado
+    assert datos["metricas_referencia"]["MAE"] == 7 * 24
+    assert len(datos["series_demanda"]["prevista"]) == horizonte
+    assert datos["metricas"]["MAE"] < datos["metricas_referencia"]["MAE"]
+
+    alteradas = [
+        fila if i < pasos - horizonte else fila.replace(f",{1000 + i},", ",99999,")
+        for i, fila in enumerate(filas)
+    ]
+    cambiado = cliente.post(
+        "/api/predecir",
+        json={
+            **cuerpo,
+            "csv_contenido": "\n".join(["Hora,Real,Programada", *alteradas]),
+        },
+    )
+    assert cambiado.status_code == 200
+    assert (
+        cambiado.get_json()["series_demanda"]["prevista"]
+        == (datos["series_demanda"]["prevista"])
+    )
+
+
+@pytest.mark.integration
+def test_rechaza_horizonte_fuera_de_rango(cliente):
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={
+            "csv_contenido": CSV_COMPARATIVA,
+            "nombre_modelo": "Regresión lineal",
+            "horizonte_horas": 169,
+        },
+    )
+    assert respuesta.status_code == 400
+    assert "siete días" in respuesta.get_json()["mensaje"]

@@ -1,13 +1,15 @@
 import pandas as pd
-from sklearn.linear_model import Ridge
+from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 
 from models.modelo_demanda import ModeloDemanda
 
 RETARDOS = (1, 2, 3)
+REGRESION_LINEAL = "Regresión lineal"
+RANDOM_FOREST = "Random Forest"
 MODELOS_DEMANDA = {
-    "Bosque aleatorio": ModeloDemanda,
-    "Regresión Ridge": lambda: ModeloDemanda(regresor=Ridge()),
+    REGRESION_LINEAL: lambda: ModeloDemanda(regresor=LinearRegression()),
+    RANDOM_FOREST: ModeloDemanda,
 }
 
 
