@@ -1,0 +1,20 @@
+﻿Informe, Informe del sistema eléctrico 2025
+Título, Utilización y disponibilidad de de los grupos de nucleares peninsulares 2025
+Sistema Eléctrico, Peninsular
+Magnitudes, MW - GWh - %
+
+"Grupos";"Potencia (MW) ";"Producción (GWh) ";"Horas func. ";"s/Disponible ";"En horas de acoplamiento ";"Prevista ";"No prevista ";"Disponibilidad (%) "
+"Almaraz I";1011;7706;8100;95,6;94,1;0;9;91
+"Almaraz II";1006;7166;7491;96,4;95,1;9,2;6,4;84,4
+"Ascó I";996;8058;8356;98,3;96,8;0;6;94
+"Ascó II";992;7339;7497;99,9;98,7;0;15,4;84,5
+"Cofrentes";1064;7152;7174;97,4;93,7;10,3;10,9;78,8
+"Trillo I";1003;7009;7189;98,1;97,2;0;18,7;81,3
+"Vandellós II";1045;7416;7370;96,6;96,3;12,5;3,6;83,9
+"Total";7117;51846;7592;97,4;96;4,7;10;85,4
+,
+Estado, Información elaborada con datos provisionales a enero del 2026
+,
+Fecha exportación, 01/12/2026 - 19:38:14
+,
+Fuente, www.ree.es

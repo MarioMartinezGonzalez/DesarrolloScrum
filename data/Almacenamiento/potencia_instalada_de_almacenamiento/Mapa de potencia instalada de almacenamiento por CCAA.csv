@@ -1,0 +1,31 @@
+﻿Título: ; Potencia instalada de almacenamiento por CCAA
+Categoría: ; Comunidad Autónoma
+Magnitud: ; MW
+
+
+"Category";"Potencia instalada (MW) (value)";"Potencia instalada (MW) (hc-key)";"Potencia instalada (MW) (name)";"Potencia instalada (MW) (value1)";"Potencia instalada (MW) (value2)";"Potencia instalada (MW) (tooltip_value)";"Potencia instalada (MW) (tooltip_percentage)";"Potencia instalada (MW) (tooltip)"
+"Andalucía";585,467;4;"Andalucía";584,87;0,597;"<strong>Turbinación bombeo</strong>: 584,9 MW. <br><strong>Batería</strong>: 0,6 MW. <br><strong>Potencia total</strong>: 585,5 MW. <br>";"<strong>Turbinación bombeo</strong>: 99.9 % <br><strong>Batería</strong>: 0.1 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Turbinación bombeo</strong>: 584,9 MW. <br><strong>Batería</strong>: 0,6 MW. <br><strong>Potencia total</strong>: 585,5 MW. <br>"
+"Aragón";219,14;5;"Aragón";219,14;;"<strong>Turbinación bombeo</strong>: 219,1 MW. <br><strong>Potencia total</strong>: 219,1 MW. <br>";"<strong>Turbinación bombeo</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Turbinación bombeo</strong>: 219,1 MW. <br><strong>Potencia total</strong>: 219,1 MW. <br>"
+"Asturias";0,25;11;"Principado de Asturias";;0,25;"<strong>Batería</strong>: 0,3 MW. <br><strong>Potencia total</strong>: 0,3 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 0,3 MW. <br><strong>Potencia total</strong>: 0,3 MW. <br>"
+"Cantabria";360,6;6;"Cantabria";360,6;;"<strong>Turbinación bombeo</strong>: 360,6 MW. <br><strong>Potencia total</strong>: 360,6 MW. <br>";"<strong>Turbinación bombeo</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Turbinación bombeo</strong>: 360,6 MW. <br><strong>Potencia total</strong>: 360,6 MW. <br>"
+"Castilla La Mancha";248,78;7;"Castilla- La Mancha";215;33,78;"<strong>Turbinación bombeo</strong>: 215,0 MW. <br><strong>Batería</strong>: 33,8 MW. <br><strong>Potencia total</strong>: 248,8 MW. <br>";"<strong>Turbinación bombeo</strong>: 86.42 % <br><strong>Batería</strong>: 13.58 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Turbinación bombeo</strong>: 215,0 MW. <br><strong>Batería</strong>: 33,8 MW. <br><strong>Potencia total</strong>: 248,8 MW. <br>"
+"Castilla y León";0,25;8;"Castilla y León";;0,25;"<strong>Batería</strong>: 0,3 MW. <br><strong>Potencia total</strong>: 0,3 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 0,3 MW. <br><strong>Potencia total</strong>: 0,3 MW. <br>"
+"Cataluña";439,84;9;"Cataluña";439,84;;"<strong>Turbinación bombeo</strong>: 439,8 MW. <br><strong>Potencia total</strong>: 439,8 MW. <br>";"<strong>Turbinación bombeo</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Turbinación bombeo</strong>: 439,8 MW. <br><strong>Potencia total</strong>: 439,8 MW. <br>"
+"Ceuta";;12;"Comunidad Ceuta";;;"";"";""
+"Madrid";;13;"Comunidad de Madrid";;;"";"";""
+"Comunidad Valenciana";1511,95;15;"Comunidad Valenciana";1511,95;;"<strong>Turbinación bombeo</strong>: 1.512,0 MW. <br><strong>Potencia total</strong>: 1.512,0 MW. <br>";"<strong>Turbinación bombeo</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Turbinación bombeo</strong>: 1.512,0 MW. <br><strong>Potencia total</strong>: 1.512,0 MW. <br>"
+"Extremadura";7,178;16;"Extremadura";;7,178;"<strong>Batería</strong>: 7,2 MW. <br><strong>Potencia total</strong>: 7,2 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 7,2 MW. <br><strong>Potencia total</strong>: 7,2 MW. <br>"
+"Galicia";5;17;"Galicia";;5;"<strong>Batería</strong>: 5,0 MW. <br><strong>Potencia total</strong>: 5,0 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 5,0 MW. <br><strong>Potencia total</strong>: 5,0 MW. <br>"
+"Islas Baleares";1,2;18;"Islas Baleares";;1,2;"<strong>Batería</strong>: 1,2 MW. <br><strong>Potencia total</strong>: 1,2 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 1,2 MW. <br><strong>Potencia total</strong>: 1,2 MW. <br>"
+"Islas Canarias";5,08;19;"Islas Canarias";;5,08;"<strong>Batería</strong>: 5,1 MW. <br><strong>Potencia total</strong>: 5,1 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 5,1 MW. <br><strong>Potencia total</strong>: 5,1 MW. <br>"
+"La Rioja";0,1;20;"La Rioja";;0,1;"<strong>Batería</strong>: 0,1 MW. <br><strong>Potencia total</strong>: 0,1 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 0,1 MW. <br><strong>Potencia total</strong>: 0,1 MW. <br>"
+"Melilla";;8746;"Comunidad Melilla";;;"";"";""
+"Murcia";;21;"Región de Murcia";;;"";"";""
+"Navarra";1,15;14;"Comunidad de Navarra";;1,15;"<strong>Batería</strong>: 1,2 MW. <br><strong>Potencia total</strong>: 1,2 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 1,2 MW. <br><strong>Potencia total</strong>: 1,2 MW. <br>"
+"País Vasco";12,355;10;"País Vasco";;12,355;"<strong>Batería</strong>: 12,4 MW. <br><strong>Potencia total</strong>: 12,4 MW. <br>";"<strong>Batería</strong>: 100 % <br><strong>Potencia total</strong>: 100 % <br>";"<strong>Batería</strong>: 12,4 MW. <br><strong>Potencia total</strong>: 12,4 MW. <br>"
+,
+Estado, Información elaborada con datos provisionales a enero del 2026
+,
+Fecha exportación, 01/12/2026 - 19:21:22
+,
+Fuente, www.ree.es
