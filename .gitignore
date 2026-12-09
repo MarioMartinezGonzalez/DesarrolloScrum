@@ -221,3 +221,21 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Cachés locales de uv
+/.uv/
+/.uv-cache/
+
+# Datos locales y modelos generados
+/data/raw/*
+!/data/raw/.gitkeep
+/data/processed/*
+!/data/processed/.gitkeep
+/models/*
+!/models/.gitkeep
+
+# Secretos locales
+.env.*
+!.env.example
+*.pem
+*.key
