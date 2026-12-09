@@ -319,3 +319,125 @@ function acortar(ctx, texto, ancho) {
     while (prefijo && ctx.measureText(`${prefijo}…`).width > ancho) prefijo = prefijo.slice(0, -1);
     return `${prefijo.trimEnd()}…`;
 }
+
+
+document.addEventListener("DOMContentLoaded", () => {
+  const btnPredecir = document.getElementById("btn-predecir");
+  const inputCsv = document.getElementById("input-csv");
+  const selectNulos = document.getElementById("select-nulos");
+  const estadoEl = document.getElementById("mensaje-estado");
+
+  if (!btnPredecir) return;
+
+  btnPredecir.addEventListener("click", async () => {
+    const archivo = inputCsv?.files?.[0];
+    if (!archivo) {
+      estadoEl.textContent = "Selecciona un archivo CSV antes de ejecutar.";
+      return;
+    }
+
+    estadoEl.textContent = "Procesando serie y entrenando modelos...";
+    const csvTexto = await archivo.text();
+
+    const respuesta = await fetch("/api/predecir", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        csv_contenido: csvTexto,
+        metodo_nulos: selectNulos.value,
+        proporcion_validacion: 0.2,
+      }),
+    });
+
+    const datos = await respuesta.json();
+    if (!respuesta.ok) {
+      estadoEl.textContent = `Error: ${datos.mensaje || "No se pudo procesar el CSV."}`;
+      return;
+    }
+
+    estadoEl.textContent = `Entrenamiento: ${datos.total_entrenamiento} filas · Validación: ${datos.total_validacion} filas`;
+    renderizarMetricas(datos.metricas);
+    renderizarGraficaComparativa(datos.grafica_comparativa);
+  });
+});
+
+function renderizarMetricas(metricas) {
+  const contenedor = document.getElementById("panel-metricas");
+  if (!contenedor || !metricas) return;
+  contenedor.innerHTML = "";
+
+  Object.entries(metricas).forEach(([modelo, valores]) => {
+    const tarjeta = document.createElement("article");
+    tarjeta.className = "tarjeta-metrica";
+    tarjeta.innerHTML = `
+      <h3>${modelo}</h3>
+      <p>MAE: ${Number(valores.mae ?? 0).toFixed(2)} · RMSE: ${Number(valores.rmse ?? 0).toFixed(2)}</p>
+    `;
+    contenedor.appendChild(tarjeta);
+  });
+}
+
+function renderizarGraficaComparativa(grafica) {
+  const canvas = document.getElementById("canvas-comparativa");
+  const tituloEl = document.getElementById("titulo-grafica");
+  const leyendaEl = document.getElementById("leyenda-grafica");
+  if (!canvas || !grafica || !Array.isArray(grafica.series)) return;
+
+  if (tituloEl) tituloEl.textContent = grafica.titulo;
+
+  const ctx = canvas.getContext("2d");
+  const ancho = canvas.width;
+  const alto = canvas.height;
+  const margen = { top: 24, right: 24, bottom: 44, left: 68 };
+  const areaAncho = ancho - margen.left - margen.right;
+  const areaAlto = alto - margen.top - margen.bottom;
+
+  ctx.clearRect(0, 0, ancho, alto);
+
+  const ejeX = grafica.eje_x || [];
+  const minY = grafica.rango_y.min;
+  const maxY = grafica.rango_y.max === minY ? minY + 1 : grafica.rango_y.max;
+  const totalX = Math.max(ejeX.length - 1, 1);
+
+  const indiceFecha = new Map(ejeX.map((f, idx) => [f, idx]));
+  const coordX = (idx) => margen.left + (idx / totalX) * areaAncho;
+  const coordY = (val) =>
+    margen.top + areaAlto - ((val - minY) / (maxY - minY)) * areaAlto;
+
+  // Ejes base
+  ctx.strokeStyle = "#cbd5e1";
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  ctx.moveTo(margen.left, margen.top);
+  ctx.lineTo(margen.left, alto - margen.bottom);
+  ctx.lineTo(ancho - margen.right, alto - margen.bottom);
+  ctx.stroke();
+
+  // Dibujo de cada serie (histórico, real y predicciones de modelos)
+  if (leyendaEl) leyendaEl.innerHTML = "";
+
+  grafica.series.forEach((serie) => {
+    ctx.save();
+    ctx.strokeStyle = serie.color || "#1f77b4";
+    ctx.lineWidth = serie.id === "real" ? 2.5 : 2;
+    ctx.setLineDash(serie.estilo === "discontinua" ? [6, 4] : []);
+
+    ctx.beginPath();
+    serie.fechas.forEach((fecha, i) => {
+      const x = coordX(indiceFecha.get(fecha) ?? i);
+      const y = coordY(serie.valores[i]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    });
+    ctx.stroke();
+    ctx.restore();
+
+    if (leyendaEl) {
+      const item = document.createElement("span");
+      item.style.color = serie.color;
+      item.style.marginRight = "16px";
+      item.textContent = `● ${serie.nombre}`;
+      leyendaEl.appendChild(item);
+    }
+  });
+}
