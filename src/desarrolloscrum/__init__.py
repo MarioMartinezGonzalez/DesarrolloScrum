@@ -14,11 +14,6 @@ def main() -> None:
     parser.add_argument(
         "--port", type=int, default=8765, help="Puerto del visor web local."
     )
-    parser.add_argument(
-        "--gui",
-        action="store_true",
-        help="Abre la interfaz de escritorio de previsión.",
-    )
     comandos = parser.add_subparsers(dest="comando")
     prevision = comandos.add_parser(
         "prevision", help="Preprocesar y evaluar un CSV de demanda en la consola."
@@ -75,12 +70,6 @@ def main() -> None:
             prevision.exit(1, f"Error: {error}\n")
         except (EOFError, KeyboardInterrupt):
             prevision.exit(1, "\nPrevisión cancelada.\n")
-        return
-
-    if opciones.gui:
-        from gui.views.vista_prevision import ejecutar_interfaz
-
-        ejecutar_interfaz()
         return
 
     from gui.views.vista_principal import crear_aplicacion

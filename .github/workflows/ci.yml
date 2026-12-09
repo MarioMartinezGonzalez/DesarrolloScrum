@@ -54,9 +54,6 @@ jobs:
       - run: uv python install
       - run: uv sync --locked
       - name: Ejecutar tests unitarios con cobertura
-        env:
-          MPLBACKEND: Agg
-          QT_QPA_PLATFORM: offscreen
         run: uv run pytest -m "not integration" --cov-report=xml:coverage.xml
       - name: Subir informe de cobertura
         if: always()
@@ -82,15 +79,5 @@ jobs:
           enable-cache: true
       - run: uv python install
       - run: uv sync --locked
-      - name: Ejecutar tests de integración (Linux con pantalla virtual)
-        if: runner.os == 'Linux'
-        env:
-          MPLBACKEND: Agg
-          QT_QPA_PLATFORM: offscreen
-        run: xvfb-run -a uv run pytest -m integration
-      - name: Ejecutar tests de integración (Windows)
-        if: runner.os == 'Windows'
-        env:
-          MPLBACKEND: Agg
-          QT_QPA_PLATFORM: offscreen
+      - name: Ejecutar tests de integración
         run: uv run pytest -m integration

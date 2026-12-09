@@ -12,13 +12,7 @@ uv run desarrolloscrum
 uv run desarrolloscrum --version
 ```
 
-El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit-learn` para los modelos, `matplotlib` para los gráficos y `Flask` para el visor web. `uv.lock` fija las versiones que instala el equipo.
-
-## Interfaz de escritorio
-
-`uv run desarrolloscrum --gui` abre una ventana de escritorio (customtkinter) para recorrer el flujo completo de predicción: elegir el CSV, tratar los nulos, definir las ventanas de entrenamiento y test, y comparar la demanda real con las predicciones de ambos modelos. La ventana muestra además el MAE, RMSE, MAPE y R² de cada modelo en entrenamiento y test. El visor web sigue disponible al ejecutar el comando sin `--gui`.
-
-Al abrirse, la ventana precarga el CSV de demostración `data/demo/demanda_demo.csv` (demanda horaria de 18 meses con algunos huecos), así que basta con pulsar **Ejecutar previsión** para ver las métricas. Si el fichero no existe, la ventana arranca vacía y puedes elegir otro con **Examinar**.
+El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit-learn` para los modelos y `Flask` para el visor web. `uv.lock` fija las versiones que instala el equipo.
 
 ## Cargar un CSV
 
@@ -59,5 +53,3 @@ Indica la duración de las ventanas de entrenamiento y test, por ejemplo, `12 me
 ```bash
 uv run pytest
 ```
-
-Los tests de la ventana de previsión sustituyen `customtkinter` por dobles mínimos, así que se ejecutan también sin pantalla.
