@@ -4,7 +4,7 @@ Aplicación para la previsión y visualización de la demanda eléctrica.
 
 ## Preparación del entorno
 
-Con `uv` instalado, ejecuta estos comandos desde la raíz del repositorio.
+Con `uv` instalado, ejecuta estos comandos desde la raíz del repositorio:
 
 ```bash
 uv sync --locked
@@ -20,7 +20,7 @@ El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit
 
 Para prever la demanda desde el navegador, abre un CSV con fecha, demanda real y demanda programada, como los del campus con columnas `Hora`, `Real` y `Programada`. En **Previsión de demanda**, elige el modelo y un horizonte de hasta siete días. El visor reserva esa duración al final del archivo y usa la demanda real anterior para pronosticar cada paso de la ventana.
 
-El visor permite elegir entre **Regresión lineal** y **Random Forest**. Con historial suficiente, ambos corrigen el perfil semanal usando las diferencias recientes de demanda con la semana anterior, la hora y si es fin de semana. Si faltan esas observaciones, usan tres retardos recientes. La **referencia semanal** repite la demanda observada siete días antes de cada paso. Cuando está disponible para toda la ventana, el visor muestra su curva y sus métricas junto a las del modelo seleccionado.
+El visor permite elegir entre **Regresión lineal** y **Random Forest**. Con historial suficiente, ambos corrigen el perfil semanal usando las diferencias recientes de demanda con la semana anterior, la hora y si es fin de semana. Si faltan esas observaciones, usan tres retardos recientes. La referencia semanal repite la demanda observada siete días antes de cada paso. Cuando está disponible para toda la ventana, el visor muestra su curva y sus métricas junto a las del modelo seleccionado.
 
 El visor muestra la demanda real, la programada y la prevista en tres gráficas individuales y en una comparativa. Cada una tiene su propio selector de granularidad. Las vistas por hora, día y mes muestran la media de cada intervalo. El MAE y el RMSE se calculan sobre los valores reales observados en la ventana.
 
@@ -47,11 +47,100 @@ uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_De
 
 Indica la duración de las ventanas de entrenamiento y test, por ejemplo, `12 meses` y `1 mes`. El test termina en la última fecha del CSV y el entrenamiento lo precede. Los algoritmos usan las tres observaciones anteriores como retardos. Dentro de la ventana de test usan sus propias predicciones para avanzar y calculan el MAE y el RMSE frente a la demanda real observada, en las unidades del CSV.
 
-- **scikit-learn** ofrece una interfaz de entrenamiento y predicción común a la regresión lineal y Random Forest. La regresión ajusta una relación lineal por mínimos cuadrados. Random Forest combina árboles para capturar relaciones no lineales. Para usar estos modelos con una serie temporal hay que construir los retardos y controlar el orden de las particiones. [LinearRegression](https://scikit-learn.org/stable/modules/generated/sklearn.linear_model.LinearRegression.html) · [RandomForestRegressor](https://scikit-learn.org/stable/modules/generated/sklearn.ensemble.RandomForestRegressor.html)
-- **statsmodels** permite modelar directamente la dependencia temporal con ARIMA y sus variantes estacionales. Requiere elegir el orden autorregresivo, la diferenciación y el orden de medias móviles. Se consideró como alternativa estadística. Los dos modelos de esta prueba de concepto usan scikit-learn. [ARIMA](https://www.statsmodels.org/stable/generated/statsmodels.tsa.arima.model.ARIMA.html)
+- **`scikit-learn`** (`LinearRegression` · `RandomForestRegressor`): ofrece una interfaz de entrenamiento y predicción común a la regresión lineal y Random Forest. La regresión ajusta una relación lineal por mínimos cuadrados. Random Forest combina árboles para capturar relaciones no lineales. Para usar estos modelos con una serie temporal hay que construir los retardos y controlar el orden de las particiones.
+- **`statsmodels`** (`ARIMA`): permite modelar directamente la dependencia temporal con ARIMA y sus variantes estacionales. Requiere elegir el orden autorregresivo, la diferenciación y el orden de medias móviles. Se consideró como alternativa estadística. Los dos modelos de esta prueba de concepto usan `scikit-learn`.
 
 ## Pruebas
+
+Para ejecutar la suite completa de pruebas con `pytest`:
 
 ```bash
 uv run pytest
 ```
+
+Comandos específicos para ejecutar por tipo de prueba o verificar cobertura y estilo antes de abrir un Pull Request:
+
+```bash
+# Ejecutar solo pruebas unitarias con informe de cobertura
+uv run pytest -m "not integration" --cov=src --cov-report=term-missing
+
+# Ejecutar solo pruebas de integración (CSV, CLI y visor web Flask)
+uv run pytest -m integration -v
+
+# Verificar reglas de estilo y formateo con Ruff
+uv run ruff check .
+uv run ruff format --check .
+```
+
+## Guía de mantenimiento
+
+### Estructura del proyecto
+
+El repositorio utiliza un diseño modular desacoplado (`src-layout` con `pythonpath = ["src"]` en `pyproject.toml`), separando preparación de datos, modelos predictivos, interfaz web/CLI y pruebas automatizadas:
+
+```text
+DesarrolloScrum/
+├── .github/workflows/ci.yml              # Workflow de Integración Continua (Lint + Pytest)
+├── pyproject.toml                        # Dependencias, configuración de Ruff y Pytest
+├── uv.lock                               # Versiones bloqueadas del entorno Python 3.13
+├── data/                                 # Series temporales CSV de demanda, generación y potencia
+├── docs/                                 # Documentación técnica y comparativa de optimización
+├── src/
+│   ├── data/
+│   │   ├── carga_csv.py                  # Lectura, normalización horaria y limpieza de CSV
+│   │   ├── preprocesado.py               # Tratamiento de nulos sin fuga temporal y cortes mensuales
+│   │   └── serie_temporal.py             # Generación de retardos (lags) y particiones cronológicas
+│   ├── desarrolloscrum/
+│   │   └── consola.py                    # Interfaz de línea de comandos (CLI)
+│   ├── gui/
+│   │   ├── controllers/
+│   │   │   ├── controlador_prediccion.py # Controlador principal del visor web
+│   │   │   ├── controlador_prevision.py  # Controlador de previsión y formateo de métricas
+│   │   │   └── entrenamiento_gui.py      # Orquestación de entrenamiento/evaluación y control de errores
+│   │   └── views/
+│   │       ├── componente_metricas.py    # Tarjetas y renderizado HTML de MAE, RMSE y MAPE
+│   │       ├── ficha_y_grafica_modelo.py # Especificación de gráfica temporal y ficha técnica del modelo
+│   │       ├── grafica_comparativa.py    # Comparación visual de varios modelos sobre el mismo eje
+│   │       ├── graficas.py               # Generación de gráficas individuales y distribuciones
+│   │       ├── vista_principal.py        # Servidor Flask y rutas del visor web (puerto 8765)
+│   │       ├── static/                   # Hojas de estilo (visor.css) y lógica cliente (visor.js)
+│   │       └── templates/                # Plantilla HTML del visor (visor.html)
+│   ├── models/
+│   │   ├── config_optimizacion.py        # Método elegido (Grid Search) y espacios de hiperparámetros
+│   │   ├── modelo_demanda.py             # Entrenamiento, predicción y evaluación base
+│   │   ├── optimizador_hiperparametros.py # Búsqueda en Train/Val y evaluación aislada en Test
+│   │   ├── persistencia.py               # Guardado y carga segura de modelos entrenados y metadatos
+│   │   ├── prevision.py               # Pronóstico multipaso reutilizando predicciones como retardos
+│   │   └── prevision_estacional.py       # Corrección con perfil semanal y diferencia respecto a la semana previa
+│   └── utils/
+│       └── metricas.py                   # Cálculo de métricas de error (MAE, RMSE, MAPE)
+└── tests/
+    ├── unit/                             # Pruebas unitarias rápidas y aisladas
+    └── integration/                      # Pruebas de integración (CSV reales, CLI y visor web Flask)
+```
+
+### Mantenimiento de los modelos y optimización
+
+- **Control de fuga de datos (*Data Leakage*):** Toda imputación de valores nulos, construcción de retardos y búsqueda de hiperparámetros debe realizarse exclusivamente sobre los subconjuntos cronológicos de entrenamiento (`train`) y validación (`val`). El bloque `test` queda reservado únicamente para la evaluación final en `src/models/optimizador_hiperparametros.py`.
+- **Importaciones internas:** Dado que `pyproject.toml` establece `pythonpath = ["src"]`, cualquier importación entre módulos dentro de `src/` o `tests/` debe hacerse desde el paquete raíz interno (`from models...`, `from data...`, `from gui...`, `from utils...`), sin el prefijo `src.`.
+- **Cómo añadir o modificar hiperparámetros o modelos:**
+  1. Actualizar la rejilla en `ESPACIOS_HIPERPARAMETROS` dentro de `src/models/config_optimizacion.py`.
+  2. Registrar la instanciación del estimador en `_crear_instancia_modelo()` dentro de `src/models/optimizador_hiperparametros.py`.
+  3. Añadir pruebas unitarias en `tests/unit/test_optimizador_hiperparametros.py` verificando que alterar `y_test` no modifica los hiperparámetros elegidos.
+
+### Mantenimiento de la persistencia de modelos
+
+- La serialización y deserialización de modelos reside en `src/models/persistencia.py` y se valida en `tests/unit/test_persistencia_modelo.py`.
+- **Metadatos y validación:** Solo deben guardarse modelos previamente entrenados, almacenando junto al estimador sus metadatos asociados (variable objetivo, paso temporal, algoritmo, hiperparámetros y métricas). Al cargar desde disco, `persistencia.py` comprueba la extensión permitida, que la ruta permanezca dentro del directorio de confianza y que el archivo no esté corrupto antes de reconstruir el objeto.
+- **Compatibilidad de entorno:** Si se actualiza la versión de `scikit-learn`, `pandas` o `numpy` en `pyproject.toml`, ejecuta `uv lock` y regenera los modelos guardados para evitar incompatibilidades de deserialización entre versiones.
+
+### Mantenimiento del workflow de CI (GitHub Actions)
+
+- El flujo de integración continua está definido en `.github/workflows/ci.yml` y se ejecuta automáticamente en cada `push` y `pull_request` hacia `main` y `develop`.
+- **Jobs ejecutados en paralelo (`ubuntu-latest` y `windows-latest`):**
+  1. **Lint:** Ejecuta `uv run ruff check .` y `uv run ruff format --check .` (límite de 88 caracteres por línea).
+  2. **Tests unitarios:** Ejecuta `uv run pytest -m "not integration" --cov-report=xml:coverage.xml`.
+  3. **Tests de integración:** Ejecuta `uv run pytest -m integration` (incluyendo pruebas del visor web Flask en `test_visor_web.py`, CLI en `test_prevision_cli.py` y carga de CSV en `test_carga_csv.py`).
+- **Reglas para mantener el CI en verde:**
+  - Si se añade una nueva librería en `src/` o `tests/`, es obligatorio declararla en `pyproject.toml` y actualizar `uv.lock`; de lo contrario, los runners fallarán con `ModuleNotFoundError`.
+  - Las pruebas que requieran E/S de ficheros reales, CLI o peticiones al servidor Flask deben decorarse con `@pytest.mark.integration` para mantener aislados los tests unitarios rápidos.
