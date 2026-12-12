@@ -1,6 +1,6 @@
 """Pruebas unitarias para la configuración y selección del método de optimización."""
 
-from src.models.config_optimizacion import (
+from models.config_optimizacion import (
     ESPACIOS_HIPERPARAMETROS,
     EstrategiaOptimizacion,
     obtener_configuracion_optimizacion,

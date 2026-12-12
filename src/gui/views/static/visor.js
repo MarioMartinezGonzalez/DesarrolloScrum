@@ -4,6 +4,9 @@ const vistaPrevia = document.querySelector("#vista-previa");
 const estadoCarga = document.querySelector("#estado-carga");
 const panelPrevision = document.querySelector("#panel-prevision");
 const botonPredecir = document.querySelector("#btn-predecir");
+const botonEntrenar = document.querySelector("#btn-entrenar");
+const fichaModelo = document.querySelector("#ficha-modelo");
+const porcentajeTest = document.querySelector("#porcentaje-test");
 const estado = document.querySelector("#mensaje-estado");
 const metricas = document.querySelector("#panel-metricas tbody");
 const enlaceResultados = document.querySelector("#enlace-resultados");
@@ -70,7 +73,15 @@ archivo.addEventListener("change", async () => {
         observadorGrafica?.disconnect();
         vistaPrevia.replaceChildren(...contenido.childNodes);
         conectarVistaPrevia();
-        panelPrevision.hidden = !respuesta.ok || !vistaPrevia.querySelector("[data-pronosticable]");
+        const pronosticable = Boolean(vistaPrevia.querySelector("[data-pronosticable]"));
+        const entrenable = Boolean(vistaPrevia.querySelector("[data-entrenable]"));
+        panelPrevision.hidden = !respuesta.ok || !(pronosticable || entrenable);
+        botonPredecir.hidden = !pronosticable;
+        document.querySelector("#campo-horizonte").hidden = !pronosticable;
+        horizonte.disabled = !pronosticable;
+        botonEntrenar.hidden = !entrenable;
+        document.querySelector("#campo-test").hidden = !entrenable;
+        porcentajeTest.disabled = !entrenable;
     } catch (error) {
         if (error.name === "AbortError") return;
         const aviso = elemento("p", "aviso", "No se pudo cargar la vista previa.");
@@ -417,15 +428,18 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
     evento.preventDefault();
     const seleccionado = archivo.files[0];
     if (!seleccionado) return;
+    const evaluar = evento.submitter === botonEntrenar || botonPredecir.hidden;
+    if (evaluar && !porcentajeTest.reportValidity()) return;
+    const boton = evaluar ? botonEntrenar : botonPredecir;
     const consulta = new AbortController();
     peticionPrevision = consulta;
-    botonPredecir.disabled = true;
-    botonPredecir.textContent = "Generando…";
+    botonPredecir.disabled = botonEntrenar.disabled = true;
+    boton.textContent = evaluar ? "Entrenando…" : "Generando…";
     resultado.hidden = true;
     enlaceResultados.hidden = true;
     metricas.replaceChildren();
     delete estado.dataset.estado;
-    estado.textContent = "Generando la previsión…";
+    estado.textContent = evaluar ? "Entrenando y evaluando el modelo…" : "Generando la previsión…";
 
     try {
         const respuesta = await fetch("/api/predecir", {
@@ -436,7 +450,12 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
                 csv_contenido: await seleccionado.text(),
                 metodo_nulos: document.querySelector("#select-nulos").value,
                 nombre_modelo: document.querySelector("#select-modelo").value,
-                horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
+                ...(evaluar ? {
+                    evaluar_modelo: true,
+                    proporcion_validacion: porcentajeTest.valueAsNumber / 100,
+                } : {
+                    horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
+                }),
             }),
         });
         const datos = await respuesta.json();
@@ -446,20 +465,34 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
             estado.textContent = datos.mensaje || "No se pudo generar la previsión.";
             return;
         }
-        const curvas = datos.series_demanda;
+        const grafica = datos.grafica_modelo;
+        const curvas = evaluar ? {
+            fechas: grafica.eje_x.valores,
+            real: grafica.series[0].valores,
+            prevista: grafica.series[1].valores,
+        } : datos.series_demanda;
         const tiempos = curvas.fechas.map((fecha) => Date.parse(`${fecha}Z`));
         datosDemanda = { ...curvas, tiempos };
         datosAgrupados.clear();
         const inicio = fechaCompleta.format(tiempos[0]);
         const fin = fechaCompleta.format(tiempos.at(-1));
-        detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} pasos previstos.`;
+        document.querySelector("#titulo-resultado").textContent = evaluar ? "Evaluación del modelo" : "Resultados de previsión";
+        const pasos = evaluar ? "observaciones de test" : "pasos previstos";
+        detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} ${pasos}.`;
+        fichaModelo.hidden = !evaluar;
+        if (evaluar) mostrarFicha(grafica.ficha);
+        resultado.querySelector('[data-color="programada"]').hidden = evaluar;
         mostrarMetricas(datos.modelo, datos.metricas);
         resultado.querySelector('[data-color="referencia_semanal"]').hidden = !datos.metricas_referencia;
         if (datos.metricas_referencia) mostrarMetricas("Referencia semanal", datos.metricas_referencia);
         resultado.hidden = false;
-        estado.textContent = "Previsión generada.";
+        estado.textContent = evaluar ? datos.mensaje : "Previsión generada.";
         enlaceResultados.hidden = false;
-        graficasDemanda.forEach(dibujarDemanda);
+        for (const figura of graficasDemanda) {
+            figura.hidden = evaluar && figura.dataset.serieDemanda === "programada";
+            figura.toggleAttribute("data-observaciones-en-puntos", evaluar);
+            if (!figura.hidden) dibujarDemanda(figura);
+        }
     } catch (error) {
         if (error.name !== "AbortError" && archivo.files[0] === seleccionado) {
             estado.dataset.estado = "error";
@@ -467,13 +500,25 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         }
     } finally {
         if (peticionPrevision === consulta) {
-            botonPredecir.disabled = false;
+            botonPredecir.disabled = botonEntrenar.disabled = false;
             botonPredecir.textContent = "Generar previsión";
+            botonEntrenar.textContent = "Entrenar y evaluar";
         }
     }
 });
 
-function mostrarMetricas(nombre, { MAE, RMSE }) {
+function mostrarFicha({ variable, paso_temporal, metodo, hiperparametros }) {
+    const parametros = Object.entries(hiperparametros).map(([clave, valor]) => `${clave} = ${valor}`).join(", ");
+    const campos = [["Variable observada", variable], ["Paso temporal", paso_temporal],
+        ["Método", metodo], ["Hiperparámetros", parametros]];
+    fichaModelo.querySelector("dl").replaceChildren(...campos.map(([titulo, valor]) => {
+        const grupo = elemento("div", "");
+        grupo.append(elemento("dt", "", titulo), elemento("dd", "", valor));
+        return grupo;
+    }));
+}
+
+function mostrarMetricas(nombre, { MAE, RMSE, MAPE }) {
     const fila = document.createElement("tr");
     const etiqueta = elemento("th", "", nombre);
     etiqueta.scope = "row";
@@ -481,6 +526,7 @@ function mostrarMetricas(nombre, { MAE, RMSE }) {
         etiqueta,
         elemento("td", "numerica", formatoError.format(MAE)),
         elemento("td", "numerica", formatoError.format(RMSE)),
+        elemento("td", "numerica", MAPE == null ? "No disponible" : `${formatoError.format(MAPE)} %`),
     );
     metricas.appendChild(fila);
 }
@@ -530,6 +576,7 @@ function agruparDemanda(granularidad) {
 }
 
 function dibujarDemanda(grafica) {
+    if (grafica.hidden) return;
     const serie = grafica.dataset.serieDemanda;
     const nombres = serie === "comparativa"
         ? Object.keys(serieDemanda).filter((nombre) => nombre in datosDemanda)
@@ -585,6 +632,12 @@ function dibujarDemanda(grafica) {
     for (const nombre of nombres) {
         const valores = datos[nombre];
         const color = estilo.getPropertyValue(serieDemanda[nombre]).trim();
+        if (nombre === "real" && grafica.hasAttribute("data-observaciones-en-puntos")) {
+            valores.forEach((valor, i) => {
+                if (valor !== null) circulo(ctx, x(tiempos[i]), y(valor), 2, color);
+            });
+            continue;
+        }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.65;
         ctx.setLineDash({ prevista: [5, 3], referencia_semanal: [2, 4] }[nombre] ?? []);

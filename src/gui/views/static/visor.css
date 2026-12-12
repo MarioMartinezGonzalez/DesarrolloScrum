@@ -202,6 +202,8 @@ thead th { background: var(--sutil); color: var(--secundario); font-size: .79rem
 .campo-horizonte { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
 #btn-predecir { margin-top: .3rem; color: #14392e; background: #d3e8d4; }
 #btn-predecir:hover:not(:disabled) { background: #e4f2e3; }
+#btn-entrenar { border-color: #a7c7b1; color: #f1f5ee; }
+#ficha-modelo dd { overflow-wrap: anywhere; }
 #mensaje-estado, #enlace-resultados { display: block; margin-top: .7rem; font-size: .85rem; }
 #mensaje-estado, #enlace-resultados { color: #cee3d5; }
 #mensaje-estado:empty { display: none; }

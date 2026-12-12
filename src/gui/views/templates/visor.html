@@ -29,7 +29,7 @@
             <div id="vista-previa">
                 {% if error %}<p role="alert" class="aviso">{{ error }}</p>{% endif %}
                 {% if resumen %}
-                <section class="visor" aria-labelledby="titulo-serie"{% if resumen.pronosticable %} data-pronosticable{% endif %}>
+                <section class="visor" aria-labelledby="titulo-serie"{% if resumen.pronosticable %} data-pronosticable{% endif %}{% if resumen.entrenable %} data-entrenable{% endif %}>
                     <header class="archivo-cabecera">
                         <div>
                             <h2 id="titulo-serie">{{ resumen.titulo | replace('_', ' ') }}</h2>
@@ -113,7 +113,7 @@
                             {% for modelo in modelos_demanda %}<option>{{ modelo }}</option>{% endfor %}
                         </select>
                     </label>
-                    <div class="campo-horizonte">
+                    <div class="campo-horizonte" id="campo-horizonte">
                         <label class="seleccion">Horizonte
                             <input type="number" id="horizonte" min="1" max="168" value="24" required>
                         </label>
@@ -131,6 +131,10 @@
                         </select>
                     </label>
                     <button class="boton boton-primario" id="btn-predecir" type="submit">Generar previsión</button>
+                    <label class="seleccion" id="campo-test" hidden>Datos para test (%)
+                        <input type="number" id="porcentaje-test" min="1" max="99" value="20" required>
+                    </label>
+                    <button class="boton boton-secundario" id="btn-entrenar" type="submit" formnovalidate hidden>Entrenar y evaluar</button>
                 </form>
                 <p id="mensaje-estado" role="status"></p>
                 <a id="enlace-resultados" href="#resultado-prevision" hidden>Ver resultados</a>
@@ -145,10 +149,14 @@
                 </div>
                 <table id="panel-metricas">
                     <caption class="solo-lectura">Errores en la ventana de previsión</caption>
-                    <thead><tr><th scope="col">Serie evaluada</th><th scope="col" class="numerica">MAE</th><th scope="col" class="numerica">RMSE</th></tr></thead>
+                    <thead><tr><th scope="col">Serie evaluada</th><th scope="col" class="numerica">MAE</th><th scope="col" class="numerica">RMSE</th><th scope="col" class="numerica">MAPE</th></tr></thead>
                     <tbody></tbody>
                 </table>
             </header>
+            <details class="tabla" id="ficha-modelo" hidden>
+                <summary>Ficha del modelo</summary>
+                <dl class="archivo-datos"></dl>
+            </details>
             <div class="graficas-demanda">
                 {% for serie, titulo in [('comparativa', 'Comparativa de demanda'), ('real', 'Demanda real'), ('programada', 'Demanda programada'), ('prevista', 'Demanda prevista')] %}
                 <figure data-serie-demanda="{{ serie }}">

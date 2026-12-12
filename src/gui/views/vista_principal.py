@@ -16,6 +16,7 @@ from gui.controllers.controlador_prediccion import (
     ControladorPrediccion,
     comparar_demanda,
 )
+from gui.controllers.entrenamiento_gui import ejecutar_entrenamiento_y_evaluacion_gui
 from models.prevision import MODELOS_DEMANDA
 from models.prevision_estacional import SEMANA
 
@@ -79,6 +80,7 @@ def crear_aplicacion() -> Flask:
         metodo = peticion.get("metodo_nulos", "eliminar")
         nombre_modelo = peticion.get("nombre_modelo")
         horas = peticion.get("horizonte_horas")
+        evaluar_modelo = peticion.get("evaluar_modelo") is True
         if not isinstance(contenido, str) or not contenido.strip():
             return jsonify(exito=False, mensaje="Selecciona un archivo CSV."), 400
         if metodo not in ("eliminar", "constante"):
@@ -103,7 +105,7 @@ def crear_aplicacion() -> Flask:
             ), 400
 
         flujo = StringIO(contenido.removeprefix("\ufeff"), newline="")
-        if nombre_modelo is not None or horizonte is not None:
+        if evaluar_modelo or nombre_modelo is not None or horizonte is not None:
             if (
                 not isinstance(nombre_modelo, str)
                 or nombre_modelo not in MODELOS_DEMANDA
@@ -112,6 +114,15 @@ def crear_aplicacion() -> Flask:
                     exito=False, mensaje="Elige un modelo de previsión válido."
                 ), 400
             try:
+                if evaluar_modelo:
+                    return jsonify(
+                        ejecutar_entrenamiento_y_evaluacion_gui(
+                            flujo,
+                            nombre_modelo=nombre_modelo,
+                            metodo_nulos=metodo,
+                            proporcion_test=proporcion,
+                        )
+                    )
                 return jsonify(
                     comparar_demanda(
                         flujo,
@@ -140,6 +151,7 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
     cabecera, filas, metadatos = leer_tabla_csv(flujo)
     nombres = {campo.casefold() for campo in cabecera}
     formato_demanda = bool(nombres & COLUMNAS_FECHA and nombres & COLUMNAS_DEMANDA)
+    entrenable = formato_demanda or {"hora", "real"}.issubset(nombres)
     programada = bool(nombres & COLUMNAS_PROGRAMADA)
     unidad = metadatos.get("magnitud") or metadatos.get("magnitudes", "")
     periodo = ""
@@ -170,8 +182,8 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
         "columnas_numericas": columnas_numericas,
         "filas": filas[:FILAS_VISTA_PREVIA],
         "grafica": grafica,
-        "pronosticable": programada
-        and (formato_demanda or {"hora", "real"}.issubset(nombres)),
+        "entrenable": entrenable,
+        "pronosticable": programada and entrenable,
     }
 
 

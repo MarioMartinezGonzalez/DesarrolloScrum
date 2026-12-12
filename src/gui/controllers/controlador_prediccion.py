@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import TextIO
 
 import pandas as pd
-from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    root_mean_squared_error,
+)
 
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
@@ -28,12 +32,24 @@ from models.prevision_estacional import (
 from utils.metricas import calcular_metricas
 
 
-def _metricas_ventana(reales: pd.Series, previstas: pd.Series) -> dict[str, float]:
+def metricas_ventana(
+    reales: pd.Series, previstas: pd.Series
+) -> dict[str, float | None]:
+    """Compara observaciones disponibles y calcula el MAPE sobre valores no nulos."""
     observadas = reales.notna() & previstas.notna()
+    no_cero = observadas & reales.ne(0)
     return {
         "MAE": float(mean_absolute_error(reales[observadas], previstas[observadas])),
         "RMSE": float(
             root_mean_squared_error(reales[observadas], previstas[observadas])
+        ),
+        "MAPE": (
+            float(
+                mean_absolute_percentage_error(reales[no_cero], previstas[no_cero])
+                * 100
+            )
+            if no_cero.any()
+            else None
         ),
     }
 
@@ -102,12 +118,12 @@ def comparar_demanda(
         "modelo": nombre_modelo,
         "total_entrenamiento": len(entrenamiento),
         "total_validacion": len(validacion),
-        "metricas": _metricas_ventana(validacion["demanda"], prevista),
+        "metricas": metricas_ventana(validacion["demanda"], prevista),
         "series_demanda": series,
     }
     if referencia.notna().all():
         series["referencia_semanal"] = referencia.tolist()
-        resultado["metricas_referencia"] = _metricas_ventana(
+        resultado["metricas_referencia"] = metricas_ventana(
             validacion["demanda"], referencia
         )
     return resultado

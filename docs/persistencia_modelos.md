@@ -20,5 +20,5 @@ Se selecciona **`joblib`** (extensión `.joblib`) como formato oficial de persis
 
 ## 4. Medidas de seguridad (artefactos de confianza)
 Dado que `joblib` utiliza deserialización binaria basada en pickle:
-- **Validación de directorio de confianza y extensión:** La carga solo acepta archivos con extensión `.joblib` y comprueba que el fichero existe y no está vacío.
-- **Verificación de estructura y firma de integridad:** Cada artefacto guardado incluye una estructura controlada (`{"formato": "mlsoft-modelo-v1", "modelo": ..., "metadatos": ...}`) y un archivo adjunto `.sha256` (o validación de esquema) para detectar archivos corruptos o manipulados antes de usarlos en la aplicación.
+- Guarda y carga únicamente artefactos generados por el equipo. El cargador exige un directorio de confianza y comprueba que la ruta resuelta del `.joblib` queda dentro de él. Controla quién puede escribir en ese directorio.
+- El fichero `.sha256` permite detectar diferencias en el contenido antes de deserializarlo. Una huella sin firma no acredita el origen del modelo. Después de la carga se comprueba la estructura y el estado del modelo.
