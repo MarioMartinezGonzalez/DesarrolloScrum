@@ -1,18 +1,14 @@
 """Módulo de visualización de gráfica temporal y ficha técnica del modelo (Tarea 2).
 
 Construye los datos alineados sobre el mismo eje temporal (puntos observados y
-curva predicha con paso por defecto), genera la figura Matplotlib y estructura la
-ficha técnica con variable, paso temporal, método, hiperparámetros y métricas.
+curva predicha con paso por defecto), genera la especificación de gráfica lista
+para renderizar en la interfaz y estructura la ficha técnica del modelo.
 """
 
 from dataclasses import dataclass
 from typing import Any
 
-import matplotlib
 import numpy as np
-from matplotlib.figure import Figure
-
-matplotlib.use("Agg")
 
 
 @dataclass(frozen=True)
@@ -112,41 +108,37 @@ def preparar_datos_grafica(
     )
 
 
-def generar_figura_prediccion(
+def construir_especificacion_grafica(
     datos: DatosGraficaModelo,
     ficha: FichaModelo,
-) -> Figure:
-    """Dibuja la curva predicha y los puntos observados sobre el mismo eje temporal."""
-    fig = Figure(figsize=(8, 4.5), dpi=100)
-    ax = fig.add_subplot(111)
-
-    # Puntos observados (dispersión) y curva predicha (línea continua)
-    ax.scatter(
-        datos.eje_temporal,
-        datos.valores_observados,
-        label="Puntos observados",
-        color="#1f77b4",
-        alpha=0.8,
-        zorder=3,
-    )
-    ax.plot(
-        datos.eje_temporal,
-        datos.curva_predicha,
-        label=f"Curva predicha ({ficha.metodo})",
-        color="#d62728",
-        linewidth=2.0,
-        zorder=4,
-    )
-
-    ax.set_title(
-        f"Predicción de {ficha.variable} — Paso: {ficha.paso_temporal}",
-        fontsize=11,
-        fontweight="bold",
-    )
-    ax.set_xlabel("Eje temporal")
-    ax.set_ylabel(ficha.variable)
-    ax.grid(True, linestyle="--", alpha=0.4)
-    ax.legend(loc="best")
-    fig.tight_layout()
-
-    return fig
+) -> dict[str, Any]:
+    """Construye la estructura completa de la gráfica sobre el mismo eje temporal."""
+    return {
+        "titulo": f"Predicción de {ficha.variable} — Paso: {ficha.paso_temporal}",
+        "eje_x": {
+            "etiqueta": "Eje temporal",
+            "valores": list(datos.eje_temporal),
+        },
+        "eje_y": {
+            "etiqueta": ficha.variable,
+        },
+        "series": [
+            {
+                "nombre": "Puntos observados",
+                "tipo": "puntos",
+                "valores": datos.valores_observados.tolist(),
+            },
+            {
+                "nombre": f"Curva predicha ({ficha.metodo})",
+                "tipo": "linea",
+                "valores": datos.curva_predicha.tolist(),
+            },
+        ],
+        "ficha": {
+            "variable": ficha.variable,
+            "paso_temporal": ficha.paso_temporal,
+            "metodo": ficha.metodo,
+            "hiperparametros": dict(ficha.hiperparametros),
+            "metricas": dict(ficha.metricas),
+        },
+    }
