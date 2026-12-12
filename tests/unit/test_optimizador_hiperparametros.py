@@ -3,7 +3,7 @@
 import numpy as np
 import pytest
 
-from src.models.optimizador_hiperparametros import (
+from models.optimizador_hiperparametros import (
     ResultadoOptimizacion,
     optimizar_modelo,
 )
@@ -94,16 +94,30 @@ class TestOptimizadorHiperparametros:
         )
 
         # La selección de hiperparámetros depende solo de Train/Val, nunca de Test
-        assert res_original.mejores_hiperparametros == res_corrupto.mejores_hiperparametros
-        assert res_original.metrica_validacion_rmse == res_corrupto.metrica_validacion_rmse
+        assert (
+            res_original.mejores_hiperparametros == res_corrupto.mejores_hiperparametros
+        )
+        assert (
+            res_original.metrica_validacion_rmse == res_corrupto.metrica_validacion_rmse
+        )
         assert res_original.metrica_test_rmse != res_corrupto.metrica_test_rmse
 
     def test_error_modelo_no_soportado(self):
         """Verifica que se lanza ValueError si el tipo de modelo no existe."""
-        X_train, y_train, X_val, y_val, X_test, y_test = self._generar_serie_sintetica(30)
+        X_train, y_train, X_val, y_val, X_test, y_test = self._generar_serie_sintetica(
+            30
+        )
 
         with pytest.raises(ValueError, match="no soportado"):
-            optimizar_modelo("red_neuronal_inexistente", X_train, y_train, X_val, y_val, X_test, y_test)
+            optimizar_modelo(
+                "red_neuronal_inexistente",
+                X_train,
+                y_train,
+                X_val,
+                y_val,
+                X_test,
+                y_test,
+            )
 
     def test_error_conjuntos_vacios(self):
         """Verifica que se lanza ValueError si algún subconjunto está vacío."""
@@ -111,4 +125,6 @@ class TestOptimizadorHiperparametros:
         vacio_y = np.empty((0,))
 
         with pytest.raises(ValueError, match="vacíos"):
-            optimizar_modelo("regresion_lineal", vacio_x, vacio_y, vacio_x, vacio_y, vacio_x, vacio_y)
+            optimizar_modelo(
+                "regresion_lineal", vacio_x, vacio_y, vacio_x, vacio_y, vacio_x, vacio_y
+            )
