@@ -1,0 +1,120 @@
+"""Pruebas unitarias para el entrenamiento y evaluación desde la GUI (Tarea 1)."""
+
+import numpy as np
+
+from gui.controllers.entrenamiento_gui import (
+    RespuestaEntrenamientoGUI,
+    ejecutar_entrenamiento_y_evaluacion_gui,
+)
+
+
+class TestEntrenamientoGUI:
+    """Suite de pruebas para validar predicciones, métricas y errores en GUI."""
+
+    @staticmethod
+    def _datos_validos(n: int = 80) -> tuple[np.ndarray, np.ndarray]:
+        """Genera una serie temporal sintética sin valores nulos."""
+        rng = np.random.default_rng(123)
+        X = np.arange(n, dtype=float).reshape(-1, 1)
+        y = 2.0 * X.ravel() + 50.0 + rng.normal(0, 1.0, size=n)
+        return X, y
+
+    def test_entrenamiento_y_evaluacion_exitosos_devuelve_confirmacion(self):
+        """Verifica mensaje de confirmación, predicciones y métricas sobre test."""
+        X, y = self._datos_validos(80)
+
+        respuesta = ejecutar_entrenamiento_y_evaluacion_gui(
+            tipo_modelo="regresion_lineal",
+            X=X,
+            y=y,
+            proporcion_train=0.70,
+            proporcion_val=0.15,
+        )
+
+        assert isinstance(respuesta, RespuestaEntrenamientoGUI)
+        assert respuesta.exito is True
+        assert "entrenado y evaluado correctamente" in respuesta.mensaje
+        assert respuesta.metricas_test is not None
+        assert "rmse_test" in respuesta.metricas_test
+        assert "mae_test" in respuesta.metricas_test
+        assert respuesta.metricas_test["rmse_test"] >= 0.0
+        assert respuesta.metricas_test["mae_test"] >= 0.0
+
+        # El 15 % final de 80 muestras corresponde a 12 puntos de test
+        assert respuesta.predicciones_test is not None
+        assert len(respuesta.predicciones_test) == 12
+
+    def test_entrenamiento_random_forest_desde_gui(self):
+        """Verifica el flujo completo en GUI con Random Forest y rejilla acotada."""
+        X, y = self._datos_validos(60)
+        rejilla = {
+            "n_estimators": [10],
+            "max_depth": [4],
+            "min_samples_split": [2],
+            "min_samples_leaf": [1],
+        }
+
+        respuesta = ejecutar_entrenamiento_y_evaluacion_gui(
+            tipo_modelo="random_forest",
+            X=X,
+            y=y,
+            espacio_personalizado=rejilla,
+        )
+
+        assert respuesta.exito is True
+        assert respuesta.tipo_modelo == "random_forest"
+        assert respuesta.hiperparametros == rejilla
+        assert respuesta.modelo_entrenado is not None
+
+    def test_error_explicativo_si_no_hay_datos(self):
+        """Verifica respuesta controlada con mensaje explicativo si X o y son None."""
+        respuesta = ejecutar_entrenamiento_y_evaluacion_gui(
+            tipo_modelo="regresion_lineal",
+            X=None,
+            y=None,
+        )
+
+        assert respuesta.exito is False
+        assert "No se han cargado datos" in respuesta.mensaje
+        assert respuesta.predicciones_test is None
+        assert respuesta.metricas_test is None
+
+    def test_error_explicativo_si_datos_contienen_nan(self):
+        """Verifica que valores nulos devuelven error explicativo sin romper la GUI."""
+        X, y = self._datos_validos(40)
+        y[5] = np.nan
+
+        respuesta = ejecutar_entrenamiento_y_evaluacion_gui(
+            tipo_modelo="regresion_lineal",
+            X=X,
+            y=y,
+        )
+
+        assert respuesta.exito is False
+        assert "valores nulos (NaN)" in respuesta.mensaje
+
+    def test_error_explicativo_si_serie_demasiado_corta(self):
+        """Verifica error explicativo cuando hay menos de 10 observaciones."""
+        X, y = self._datos_validos(6)
+
+        respuesta = ejecutar_entrenamiento_y_evaluacion_gui(
+            tipo_modelo="regresion_lineal",
+            X=X,
+            y=y,
+        )
+
+        assert respuesta.exito is False
+        assert "al menos 10 observaciones" in respuesta.mensaje
+
+    def test_error_explicativo_modelo_no_valido(self):
+        """Verifica error explicativo al seleccionar un algoritmo no soportado."""
+        X, y = self._datos_validos(40)
+
+        respuesta = ejecutar_entrenamiento_y_evaluacion_gui(
+            tipo_modelo="modelo_desconocido",
+            X=X,
+            y=y,
+        )
+
+        assert respuesta.exito is False
+        assert "Tipo de modelo no soportado" in respuesta.mensaje
