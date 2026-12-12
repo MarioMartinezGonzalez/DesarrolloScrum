@@ -167,6 +167,14 @@ def test_compara_real_programada_y_prevision_en_toda_la_ventana(cliente, modelo)
             if real is not None
         )
     )
+    assert datos["metricas"]["MAPE"] == pytest.approx(
+        100
+        * mean(
+            abs(real - prevista) / real
+            for real, prevista in zip(series["real"], series["prevista"])
+            if real
+        )
+    )
 
     respuesta = cliente.post(
         "/api/predecir",
@@ -252,3 +260,48 @@ def test_rechaza_horizonte_fuera_de_rango(cliente):
     )
     assert respuesta.status_code == 400
     assert "siete días" in respuesta.get_json()["mensaje"]
+
+
+@pytest.mark.integration
+def test_evaluacion_navegable_con_ficha_y_mape(cliente):
+    inicio = datetime(2026, 1, 1)
+    filas = [
+        f"{inicio + timedelta(hours=i):%Y-%m-%d %H:%M},{1000 + i}" for i in range(40)
+    ]
+    csv = "\n".join(["Hora,Real", *filas])
+    vista = cliente.post("/", data={"archivo": (BytesIO(csv.encode()), "demanda.csv")})
+    assert vista.status_code == 200
+    assert b"data-entrenable" in vista.data
+    assert b'id="btn-entrenar"' in vista.data
+    assert b'id="ficha-modelo"' in vista.data
+    assert b"MAPE</th>" in vista.data
+
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={
+            "csv_contenido": csv,
+            "nombre_modelo": "Regresión lineal",
+            "evaluar_modelo": True,
+        },
+    )
+    assert respuesta.status_code == 200
+    resultado = respuesta.get_json()
+    grafica = resultado["grafica_modelo"]
+    assert grafica["series"][0]["tipo"] == "puntos"
+    assert grafica["series"][1]["tipo"] == "linea"
+    assert grafica["ficha"]["variable"] == "Demanda real"
+    assert resultado["metricas"]["MAPE"] == pytest.approx(0)
+
+
+@pytest.mark.integration
+def test_evaluacion_devuelve_error_sin_historial(cliente):
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={
+            "csv_contenido": "Hora,Real\n2026-01-01,10\n",
+            "nombre_modelo": "Regresión lineal",
+            "evaluar_modelo": True,
+        },
+    )
+    assert respuesta.status_code == 400
+    assert "suficientes" in respuesta.get_json()["mensaje"]

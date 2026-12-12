@@ -79,7 +79,7 @@ def test_cargar_modelo_rechaza_archivo_corrupto_o_fuera_de_confianza(
     # Rechaza archivo modificado/corrupto
     ruta_modelo.write_bytes(b"datos corruptos")
     with pytest.raises(ValueError, match="corrupto"):
-        cargar_modelo(ruta_modelo)
+        cargar_modelo(ruta_modelo, directorio_confianza=tmp_path)
 
 
 @pytest.mark.unit

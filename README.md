@@ -22,7 +22,9 @@ Para prever la demanda desde el navegador, abre un CSV con fecha, demanda real y
 
 El visor permite elegir entre **Regresión lineal** y **Random Forest**. Con historial suficiente, ambos corrigen el perfil semanal usando las diferencias recientes de demanda con la semana anterior, la hora y si es fin de semana. Si faltan esas observaciones, usan tres retardos recientes. La referencia semanal repite la demanda observada siete días antes de cada paso. Cuando está disponible para toda la ventana, el visor muestra su curva y sus métricas junto a las del modelo seleccionado.
 
-El visor muestra la demanda real, la programada y la prevista en tres gráficas individuales y en una comparativa. Cada una tiene su propio selector de granularidad. Las vistas por hora, día y mes muestran la media de cada intervalo. El MAE y el RMSE se calculan sobre los valores reales observados en la ventana.
+El visor muestra la demanda real, la programada y la prevista en tres gráficas individuales y en una comparativa. Cada una tiene su propio selector de granularidad. Las vistas por hora, día y mes muestran la media de cada intervalo. El MAE, el RMSE y el MAPE se calculan sobre los valores observados en la ventana. El MAPE excluye los valores reales iguales a cero.
+
+La opción **Entrenar y evaluar** usa el tramo anterior para ajustar el modelo y el porcentaje final para evaluarlo a un paso. Los retardos de cada predicción usan observaciones anteriores. La ficha muestra el paso temporal, el método y los hiperparámetros. La gráfica alinea los puntos observados con la curva predicha.
 
 ## Preparación de datos de demanda
 
@@ -35,6 +37,8 @@ uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_De
 ```
 
 Los dos CSV del campus están en `data/DatasetsCampusVirtual/`. El comando usa `Hora` y `Real` como fecha y demanda. Muestra las primeras filas e indica cuántas celdas están vacías o contienen un valor inválido. Si las hay, elige entre eliminar filas, rellenar con la media o la mediana de una ventana previa en horas o días, o introducir una constante. La consola solicita confirmación y permite cambiar la opción si falla el preprocesado.
+
+En la misma carpeta, `Muestra_Prevision_Demanda.csv` contiene dos días de observaciones del CSV de previsión y conserva sus columnas. Se puede usar en el visor para comprobar la carga y generar una previsión de un día.
 
 Para automatizar el flujo sin preguntas, pasa las ventanas y el tratamiento de nulos como opciones:
 
@@ -76,7 +80,7 @@ uv run ruff format --check .
 
 ### Estructura del proyecto
 
-El repositorio utiliza un diseño modular desacoplado (`src-layout` con `pythonpath = ["src"]` en `pyproject.toml`), separando preparación de datos, modelos predictivos, interfaz web/CLI y pruebas automatizadas:
+El proyecto separa la preparación de datos, los modelos, la interfaz y las pruebas. `uv sync --locked` instala los paquetes de `src/` en el entorno del proyecto:
 
 ```text
 DesarrolloScrum/
@@ -121,8 +125,8 @@ DesarrolloScrum/
 
 ### Mantenimiento de los modelos y optimización
 
-- **Control de fuga de datos (*Data Leakage*):** Toda imputación de valores nulos, construcción de retardos y búsqueda de hiperparámetros debe realizarse exclusivamente sobre los subconjuntos cronológicos de entrenamiento (`train`) y validación (`val`). El bloque `test` queda reservado únicamente para la evaluación final en `src/models/optimizador_hiperparametros.py`.
-- **Importaciones internas:** Dado que `pyproject.toml` establece `pythonpath = ["src"]`, cualquier importación entre módulos dentro de `src/` o `tests/` debe hacerse desde el paquete raíz interno (`from models...`, `from data...`, `from gui...`, `from utils...`), sin el prefijo `src.`.
+- **Separación temporal.** Para evaluar los modelos, reserva el tramo final como test. Los retardos de cada fila solo usan observaciones anteriores. La búsqueda de hiperparámetros usa entrenamiento y validación. El optimizador evalúa la configuración elegida sobre test.
+- **Importaciones internas.** `uv` instala los paquetes declarados en `pyproject.toml`. Importa desde `models`, `data` o `gui` directamente.
 - **Cómo añadir o modificar hiperparámetros o modelos:**
   1. Actualizar la rejilla en `ESPACIOS_HIPERPARAMETROS` dentro de `src/models/config_optimizacion.py`.
   2. Registrar la instanciación del estimador en `_crear_instancia_modelo()` dentro de `src/models/optimizador_hiperparametros.py`.
@@ -131,7 +135,7 @@ DesarrolloScrum/
 ### Mantenimiento de la persistencia de modelos
 
 - La serialización y deserialización de modelos reside en `src/models/persistencia.py` y se valida en `tests/unit/test_persistencia_modelo.py`.
-- **Metadatos y validación:** Solo deben guardarse modelos previamente entrenados, almacenando junto al estimador sus metadatos asociados (variable objetivo, paso temporal, algoritmo, hiperparámetros y métricas). Al cargar desde disco, `persistencia.py` comprueba la extensión permitida, que la ruta permanezca dentro del directorio de confianza y que el archivo no esté corrupto antes de reconstruir el objeto.
+- **Metadatos y validación.** Guarda el modelo entrenado con sus métricas de evaluación, variable, paso temporal e hiperparámetros. Al cargar, indica un directorio controlado que solo contenga artefactos generados por el equipo. El fichero `.sha256` acompaña al modelo para comprobar su integridad.
 - **Compatibilidad de entorno:** Si se actualiza la versión de `scikit-learn`, `pandas` o `numpy` en `pyproject.toml`, ejecuta `uv lock` y regenera los modelos guardados para evitar incompatibilidades de deserialización entre versiones.
 
 ### Mantenimiento del workflow de CI (GitHub Actions)
@@ -140,7 +144,7 @@ DesarrolloScrum/
 - **Jobs ejecutados en paralelo (`ubuntu-latest` y `windows-latest`):**
   1. **Lint:** Ejecuta `uv run ruff check .` y `uv run ruff format --check .` (límite de 88 caracteres por línea).
   2. **Tests unitarios:** Ejecuta `uv run pytest -m "not integration" --cov-report=xml:coverage.xml`.
-  3. **Tests de integración:** Ejecuta `uv run pytest -m integration` (incluyendo pruebas del visor web Flask en `test_visor_web.py`, CLI en `test_prevision_cli.py` y carga de CSV en `test_carga_csv.py`).
+  3. **Tests de integración.** Ejecuta `uv run pytest -m integration` en las pull requests hacia `main` y `develop` y en los `push` a `main`. Cubre el visor Flask, la consola y la carga de CSV.
 - **Reglas para mantener el CI en verde:**
   - Si se añade una nueva librería en `src/` o `tests/`, es obligatorio declararla en `pyproject.toml` y actualizar `uv.lock`; de lo contrario, los runners fallarán con `ModuleNotFoundError`.
   - Las pruebas que requieran E/S de ficheros reales, CLI o peticiones al servidor Flask deben decorarse con `@pytest.mark.integration` para mantener aislados los tests unitarios rápidos.

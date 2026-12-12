@@ -19,7 +19,7 @@ def guardar_modelo(
     variable_observada: str = "demanda",
     metricas: dict[str, float] | None = None,
 ) -> Path:
-    """Serializa un ModeloDemanda entrenado junto con sus metadatos y firma SHA-256.
+    """Serializa un ModeloDemanda entrenado junto con sus metadatos y huella SHA-256.
 
     Lanza ValueError si el modelo no está entrenado, faltan metadatos obligatorios
     o la extensión del archivo no es ``.joblib``.
@@ -72,8 +72,7 @@ def guardar_modelo(
 def cargar_modelo(
     ruta: str | Path,
     *,
-    directorio_confianza: str | Path | None = None,
-    verificar_integridad: bool = True,
+    directorio_confianza: str | Path,
 ) -> dict[str, Any]:
     """Recupera un ModeloDemanda y sus metadatos desde un archivo ``.joblib`` de confianza.
 
@@ -89,24 +88,21 @@ def cargar_modelo(
             f"Extensión no permitida ({origen.suffix}). Solo se admiten archivos {EXTENSION_PERMITIDA}."
         )
 
-    if directorio_confianza is not None:
-        base_segura = Path(directorio_confianza).resolve()
-        if base_segura not in origen.resolve().parents:
-            raise ValueError(
-                "El archivo está fuera del directorio de artefactos de confianza."
-            )
+    origen = origen.resolve()
+    base_segura = Path(directorio_confianza).resolve()
+    if base_segura not in origen.parents:
+        raise ValueError(
+            "El archivo está fuera del directorio de artefactos de confianza."
+        )
 
-    if verificar_integridad:
-        fichero_huella = _ruta_huella(origen)
-        if not fichero_huella.is_file():
-            raise ValueError(
-                "Falta el archivo de verificación de integridad (.sha256) del modelo."
-            )
-        huella_esperada = fichero_huella.read_text(encoding="utf-8").strip()
-        if _calcular_sha256(origen) != huella_esperada:
-            raise ValueError(
-                "El archivo del modelo está corrupto o ha sido modificado (SHA-256 no coincide)."
-            )
+    fichero_huella = _ruta_huella(origen).resolve()
+    if base_segura not in fichero_huella.parents or not fichero_huella.is_file():
+        raise ValueError("Falta una huella (.sha256) en el directorio de confianza.")
+    huella_esperada = fichero_huella.read_text(encoding="utf-8").strip()
+    if _calcular_sha256(origen) != huella_esperada:
+        raise ValueError(
+            "El archivo del modelo está corrupto o ha sido modificado (SHA-256 no coincide)."
+        )
 
     try:
         artefacto = joblib.load(origen)
