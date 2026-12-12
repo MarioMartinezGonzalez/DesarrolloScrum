@@ -104,9 +104,7 @@ class TestOptimizadorHiperparametros:
 
     def test_error_modelo_no_soportado(self):
         """Verifica que se lanza ValueError si el tipo de modelo no existe."""
-        X_train, y_train, X_val, y_val, X_test, y_test = self._generar_serie_sintetica(
-            30
-        )
+        X_train, y_train, X_val, y_val, X_test, y_test = self._generar_serie_sintetica()
 
         with pytest.raises(ValueError, match="no soportado"):
             optimizar_modelo(
