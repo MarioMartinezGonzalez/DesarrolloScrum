@@ -2,14 +2,13 @@
 
 import numpy as np
 import pytest
-from matplotlib.figure import Figure
 
 from gui.views.ficha_y_grafica_modelo import (
     DatosGraficaModelo,
     FichaModelo,
+    construir_especificacion_grafica,
     construir_ficha_modelo,
     formatear_ficha_texto,
-    generar_figura_prediccion,
     preparar_datos_grafica,
 )
 
@@ -40,8 +39,8 @@ class TestFichaYGraficaModelo:
         assert "n_estimators=100" in texto
         assert "rmse_test: 125.4567" in texto
 
-    def test_preparar_datos_y_generar_figura_mismo_eje(self):
-        """Comprueba que se dibujan observados y predicción en el mismo eje."""
+    def test_preparar_datos_y_construir_grafica_mismo_eje(self):
+        """Comprueba que se representan observados y predicción en el mismo eje."""
         eje = ["2025-01-01", "2025-01-02", "2025-01-03", "2025-01-04"]
         observados = [21000.0, 22500.0, 23100.0, 22800.0]
         predichos = [21100.0, 22400.0, 23000.0, 22950.0]
@@ -62,15 +61,14 @@ class TestFichaYGraficaModelo:
             metricas={"rmse_test": 118.5},
         )
 
-        fig = generar_figura_prediccion(datos=datos, ficha=ficha)
-        assert isinstance(fig, Figure)
-        assert len(fig.axes) == 1
-
-        ax = fig.axes[0]
-        # Debe existir 1 colección de puntos (scatter) y 1 línea (plot)
-        assert len(ax.collections) == 1
-        assert len(ax.lines) == 1
-        assert len(ax.lines[0].get_ydata()) == 4
+        grafica = construir_especificacion_grafica(datos=datos, ficha=ficha)
+        assert grafica["eje_x"]["valores"] == eje
+        assert len(grafica["series"]) == 2
+        assert grafica["series"][0]["tipo"] == "puntos"
+        assert grafica["series"][0]["valores"] == observados
+        assert grafica["series"][1]["tipo"] == "linea"
+        assert grafica["series"][1]["valores"] == predichos
+        assert grafica["ficha"]["paso_temporal"] == "1 paso (por defecto)"
 
     def test_error_si_longitudes_no_coinciden(self):
         """Verifica ValueError si eje temporal, observados y predichos difieren."""
