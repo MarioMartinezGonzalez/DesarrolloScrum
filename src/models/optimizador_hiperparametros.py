@@ -71,6 +71,12 @@ def optimizar_modelo(
     Returns:
         ResultadoOptimizacion con el modelo reentrenado en Train+Val y métricas en Test.
     """
+    if tipo_modelo not in {"regresion_lineal", "random_forest"}:
+        raise ValueError(
+            f"Tipo de modelo no soportado: '{tipo_modelo}'. "
+            "Opciones válidas: 'regresion_lineal', 'random_forest'."
+        )
+
     if len(X_train) == 0 or len(X_val) == 0 or len(X_test) == 0:
         raise ValueError("Los conjuntos train, val y test no pueden estar vacíos.")
 
