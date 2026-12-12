@@ -14,7 +14,7 @@ from sklearn.linear_model import Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error
 from sklearn.model_selection import ParameterGrid
 
-from src.models.config_optimizacion import obtener_configuracion_optimizacion
+from models.config_optimizacion import obtener_configuracion_optimizacion
 
 
 @dataclass
@@ -80,7 +80,9 @@ def optimizar_modelo(
     elif tipo_modelo in config.espacios_hiperparametros:
         rejilla = config.espacios_hiperparametros[tipo_modelo]
     else:
-        raise ValueError(f"No hay espacio de hiperparámetros definido para '{tipo_modelo}'.")
+        raise ValueError(
+            f"No hay espacio de hiperparámetros definido para '{tipo_modelo}'."
+        )
 
     mejor_rmse_val = float("inf")
     mejores_params: dict[str, Any] = {}
