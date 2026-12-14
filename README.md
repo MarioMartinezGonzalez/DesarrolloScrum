@@ -49,10 +49,26 @@ uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_De
 
 `--nulos` admite `eliminar` (por defecto), `media`, `mediana` y `constante` (esta última con `--constante`). La consola imprime el resumen del CSV, el reparto de filas entre entrenamiento y test, y una tabla con MAE, RMSE, MAPE y R² de cada modelo.
 
+Añade `--guardar-modelo RUTA` para conservar los modelos entrenados y poder cargarlos después:
+
+```bash
+uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_Demanda.csv \
+  --entrenamiento "12 meses" --test "1 mes" --guardar-modelo modelos/demanda.pkl
+```
+
 Indica la duración de las ventanas de entrenamiento y test, por ejemplo, `12 meses` y `1 mes`. El test termina en la última fecha del CSV y el entrenamiento lo precede. Los algoritmos usan las tres observaciones anteriores como retardos. Dentro de la ventana de test usan sus propias predicciones para avanzar y calculan el MAE y el RMSE frente a la demanda real observada, en las unidades del CSV.
 
 - **`scikit-learn`** (`LinearRegression` · `RandomForestRegressor`): ofrece una interfaz de entrenamiento y predicción común a la regresión lineal y Random Forest. La regresión ajusta una relación lineal por mínimos cuadrados. Random Forest combina árboles para capturar relaciones no lineales. Para usar estos modelos con una serie temporal hay que construir los retardos y controlar el orden de las particiones.
 - **`statsmodels`** (`ARIMA`): permite modelar directamente la dependencia temporal con ARIMA y sus variantes estacionales. Requiere elegir el orden autorregresivo, la diferenciación y el orden de medias móviles. Se consideró como alternativa estadística. Los dos modelos de esta prueba de concepto usan `scikit-learn`.
+
+## Cargar un modelo y ver su ficha
+
+```bash
+uv run desarrolloscrum modelo cargar modelos/demanda.pkl
+uv run desarrolloscrum modelo ficha modelos/demanda.pkl
+```
+
+`modelo cargar` valida el fichero y confirma qué modelos contiene. `modelo ficha` imprime en la consola la ficha técnica de cada modelo: algoritmo, hiperparámetros, retardos, características, fecha de entrenamiento, CSV de origen, periodo y filas de entrenamiento, y las métricas de entrenamiento y test. El fichero se escribe con `pickle`, así que solo conviene cargarlo si procede de una ejecución propia.
 
 ## Pruebas
 

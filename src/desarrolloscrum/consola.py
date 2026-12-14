@@ -12,7 +12,15 @@ from gui.controllers.controlador_prevision import (
     interpretar_duracion,
     interpretar_ventana,
 )
+from models.artefacto import (
+    ArtefactoModelo,
+    cargar_modelos,
+    construir_ficha,
+    guardar_modelos,
+)
+from models.modelo_demanda import ModeloDemanda
 from models.prevision import entrenar_modelos, errores, pronosticar
+from utils.metricas import calcular_metricas
 
 UNIDADES = {
     "hora": "hours",
@@ -75,7 +83,33 @@ def _preprocesar(datos: pd.DataFrame) -> pd.DataFrame:
             print(f"Error de preprocesado: {error}")
 
 
-def ejecutar_prevision(ruta: Path) -> None:
+def _guardar_si_procede(
+    destino: Path | None,
+    modelos: dict[str, ModeloDemanda],
+    metricas: dict[str, dict[str, dict[str, float]]],
+    entrenamiento: pd.DataFrame,
+    origen: Path,
+) -> None:
+    """Guarda los modelos entrenados con su ficha si se indicó una ruta."""
+    if destino is None:
+        return
+    fichas = {
+        nombre: construir_ficha(
+            nombre,
+            modelo,
+            origen=origen,
+            entrenamiento=entrenamiento,
+            metricas=metricas[nombre],
+        )
+        for nombre, modelo in modelos.items()
+    }
+    guardada = guardar_modelos(
+        destino, ArtefactoModelo(fichas=fichas, modelos=modelos)
+    )
+    print(f"Modelo guardado en {guardada}.")
+
+
+def ejecutar_prevision(ruta: Path, *, guardar: Path | None = None) -> None:
     if ruta.suffix.casefold() != ".csv":
         raise ValueError("Selecciona un fichero con extensión .csv.")
     datos = leer_demanda_csv(ruta)
@@ -110,18 +144,26 @@ def ejecutar_prevision(ruta: Path) -> None:
         )
     modelos, ejemplos = entrenar_modelos(entrenamiento)
     print(f"Observaciones reales para evaluar el test: {int(evaluables.sum())}.")
+    metricas: dict[str, dict[str, dict[str, float]]] = {}
     for nombre, modelo in modelos.items():
         prediccion_train = modelo.predecir(ejemplos)
         prediccion_test = pd.Series(
             pronosticar(modelo, entrenamiento["demanda"], len(test)),
             index=observadas.index,
         )
+        metricas[nombre] = {
+            "Entrenamiento": calcular_metricas(ejemplos["demanda"], prediccion_train),
+            "Test": calcular_metricas(
+                observadas[evaluables], prediccion_test[evaluables]
+            ),
+        }
         print(
             f"{nombre} | Entrenamiento: {errores(ejemplos['demanda'], prediccion_train)}"
         )
         print(
             f"{nombre} | Test: {errores(observadas[evaluables], prediccion_test[evaluables])}"
         )
+    _guardar_si_procede(guardar, modelos, metricas, entrenamiento, ruta)
 
 
 def _validar_opciones(
@@ -157,6 +199,7 @@ def ejecutar_prevision_no_interactiva(
     metodo: str = "eliminar",
     ventana: str | None = None,
     constante: float | None = None,
+    guardar: Path | None = None,
 ) -> None:
     """Ejecuta el flujo completo sin preguntas, apto para scripts."""
     duracion_entrenamiento = interpretar_duracion(entrenamiento)
@@ -178,3 +221,23 @@ def ejecutar_prevision_no_interactiva(
         f"Test: {len(resultado.test)}"
     )
     print(formatear_metricas(resultado))
+    _guardar_si_procede(
+        guardar, resultado.modelos, resultado.metricas, resultado.entrenamiento, ruta
+    )
+
+
+def ejecutar_carga_modelo(ruta: Path) -> None:
+    """Carga en la consola un modelo guardado y resume su contenido."""
+    artefacto = cargar_modelos(ruta)
+    print(
+        f"Modelo cargado desde {ruta}: {len(artefacto.modelos)} modelo(s) "
+        f"({', '.join(artefacto.nombres)})."
+    )
+    print(
+        f"Ejecuta «desarrolloscrum modelo ficha {ruta}» para ver la ficha completa."
+    )
+
+
+def ejecutar_ficha_modelo(ruta: Path) -> None:
+    """Muestra en la consola la ficha de los modelos guardados."""
+    print(cargar_modelos(ruta).ficha)

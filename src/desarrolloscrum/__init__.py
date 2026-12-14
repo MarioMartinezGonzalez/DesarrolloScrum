@@ -14,6 +14,11 @@ def main() -> None:
     parser.add_argument(
         "--port", type=int, default=8765, help="Puerto del visor web local."
     )
+    parser.add_argument(
+        "--gui",
+        action="store_true",
+        help="Abre la interfaz de escritorio de previsión.",
+    )
     comandos = parser.add_subparsers(dest="comando")
     prevision = comandos.add_parser(
         "prevision", help="Preprocesar y evaluar un CSV de demanda en la consola."
@@ -42,6 +47,24 @@ def main() -> None:
         type=float,
         help="Valor para rellenar la demanda con el método constante.",
     )
+    prevision.add_argument(
+        "--guardar-modelo",
+        type=Path,
+        metavar="RUTA",
+        help="Guarda los modelos entrenados para cargarlos con «modelo».",
+    )
+    modelo = comandos.add_parser(
+        "modelo", help="Carga un modelo guardado y consulta su ficha en la consola."
+    )
+    acciones_modelo = modelo.add_subparsers(dest="accion", required=True)
+    cargar_modelo = acciones_modelo.add_parser(
+        "cargar", help="Carga en la consola un modelo guardado."
+    )
+    cargar_modelo.add_argument("ruta", type=Path, help="Ruta del modelo guardado.")
+    ficha_modelo = acciones_modelo.add_parser(
+        "ficha", help="Muestra en la consola la ficha del modelo guardado."
+    )
+    ficha_modelo.add_argument("ruta", type=Path, help="Ruta del modelo guardado.")
     opciones = parser.parse_args()
 
     if opciones.comando == "prevision":
@@ -56,7 +79,7 @@ def main() -> None:
             )
         try:
             if opciones.entrenamiento is None:
-                ejecutar_prevision(opciones.csv)
+                ejecutar_prevision(opciones.csv, guardar=opciones.guardar_modelo)
             else:
                 ejecutar_prevision_no_interactiva(
                     opciones.csv,
@@ -65,11 +88,35 @@ def main() -> None:
                     metodo=opciones.nulos,
                     ventana=opciones.ventana,
                     constante=opciones.constante,
+                    guardar=opciones.guardar_modelo,
                 )
         except (OSError, ValueError, OverflowError) as error:
             prevision.exit(1, f"Error: {error}\n")
         except (EOFError, KeyboardInterrupt):
             prevision.exit(1, "\nPrevisión cancelada.\n")
+        return
+
+    if opciones.comando == "modelo":
+        from desarrolloscrum.consola import (
+            ejecutar_carga_modelo,
+            ejecutar_ficha_modelo,
+        )
+
+        accion = (
+            ejecutar_ficha_modelo
+            if opciones.accion == "ficha"
+            else ejecutar_carga_modelo
+        )
+        try:
+            accion(opciones.ruta)
+        except (OSError, ValueError, OverflowError) as error:
+            modelo.exit(1, f"Error: {error}\n")
+        return
+
+    if opciones.gui:
+        from gui.views.vista_prevision import ejecutar_interfaz
+
+        ejecutar_interfaz()
         return
 
     from gui.views.vista_principal import crear_aplicacion
