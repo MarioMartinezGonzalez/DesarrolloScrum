@@ -47,17 +47,17 @@ def test_prevision_guarda_el_modelo_y_la_consola_muestra_su_ficha(
     main()
     salida = capsys.readouterr().out
     assert "Modelo cargado desde" in salida
-    assert "Bosque aleatorio" in salida and "Regresión Ridge" in salida
+    assert "Random Forest" in salida and "Regresión lineal" in salida
 
     monkeypatch.setattr(
         sys, "argv", ["desarrolloscrum", "modelo", "ficha", str(modelo)]
     )
     main()
     ficha = capsys.readouterr().out
-    assert "Ficha del modelo: Bosque aleatorio" in ficha
-    assert "Ficha del modelo: Regresión Ridge" in ficha
+    assert "Ficha del modelo: Random Forest" in ficha
+    assert "Ficha del modelo: Regresión lineal" in ficha
     assert "Algoritmo: RandomForestRegressor" in ficha
-    assert "Algoritmo: Ridge" in ficha
+    assert "Algoritmo: LinearRegression" in ficha
     assert "Periodo de entrenamiento: " in ficha
     assert "Filas de entrenamiento: 150" not in ficha
     assert "Filas de entrenamiento: 153" in ficha

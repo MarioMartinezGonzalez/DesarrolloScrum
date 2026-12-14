@@ -2,9 +2,8 @@ import pandas as pd
 from sklearn.linear_model import LinearRegression
 from sklearn.metrics import mean_absolute_error, root_mean_squared_error
 
-from models.modelo_demanda import ModeloDemanda
+from models.modelo_demanda import RETARDOS, ModeloDemanda
 
-RETARDOS = (1, 2, 3)
 REGRESION_LINEAL = "Regresión lineal"
 RANDOM_FOREST = "Random Forest"
 MODELOS_DEMANDA = {
@@ -24,17 +23,18 @@ def crear_modelos_demanda(nombre: str | None = None) -> dict[str, ModeloDemanda]
 def entrenar_modelos(
     entrenamiento: pd.DataFrame, *, nombre_modelo: str | None = None
 ) -> tuple[dict[str, ModeloDemanda], pd.DataFrame]:
-    """Entrena el modelo seleccionado o ambos con los mismos retardos."""
+    """Entrena el modelo seleccionado o ambos con los mismos retardos.
+
+    Cada modelo prepara sus retardos a partir de la ventana recibida, así que
+    basta con pasarle la serie limpia de ``fecha`` y ``demanda``.
+    """
     if len(entrenamiento) < max(RETARDOS) + 2:
         raise ValueError("Se necesitan al menos cinco filas de entrenamiento.")
 
-    ejemplos = entrenamiento.copy()
-    for retardo in RETARDOS:
-        ejemplos[f"demanda_lag_{retardo}"] = ejemplos["demanda"].shift(retardo)
-    ejemplos = ejemplos.iloc[max(RETARDOS) :]
     modelos = crear_modelos_demanda(nombre_modelo)
+    ejemplos = entrenamiento
     for modelo in modelos.values():
-        modelo.entrenar(ejemplos)
+        ejemplos = modelo.entrenar(entrenamiento)
     return modelos, ejemplos
 
 
@@ -42,13 +42,14 @@ def pronosticar(
     modelo: ModeloDemanda, entrenamiento: pd.Series, pasos: int
 ) -> list[float]:
     """Pronostica la ventana completa usando las predicciones como nuevos retardos."""
-    historial = entrenamiento.tail(max(RETARDOS)).tolist()
+    maximo = max(modelo.retardos)
+    if len(entrenamiento) < maximo:
+        raise ValueError("El historial no cubre los retardos del modelo.")
+
+    historial = entrenamiento.tail(maximo).tolist()
     predicciones = []
     for _ in range(pasos):
-        fila = pd.DataFrame(
-            [{f"demanda_lag_{retardo}": historial[-retardo] for retardo in RETARDOS}]
-        )
-        prediccion = float(modelo.predecir(fila).iat[0])
+        prediccion = modelo.predecir_siguiente(historial)
         predicciones.append(prediccion)
         historial.append(prediccion)
     return predicciones

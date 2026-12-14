@@ -28,7 +28,9 @@ La opción **Entrenar y evaluar** usa el tramo anterior para ajustar el modelo y
 
 ## Preparación de datos de demanda
 
-`data.carga_csv.cargar_csv()` carga y limpia un CSV de demanda. Su resultado se puede pasar a `data.serie_temporal.preparar_serie_temporal()`, que genera los retardos de demanda y devuelve el entrenamiento y la validación en orden cronológico. Por defecto utiliza las tres observaciones anteriores y reserva el 20 % de las filas utilizables más recientes para validación.
+`data.carga_csv.cargar_csv()` carga y limpia un CSV de demanda. Su resultado se pasa directamente a `models.modelo_demanda.ModeloDemanda`, que prepara los retardos `demanda_lag_n` al entrenar y al predecir a partir de la serie limpia (`fecha` y `demanda`). El modelo guarda sus retardos y admite otros distintos de los tres por defecto.
+
+`data.serie_temporal.preparar_serie_temporal()` sigue disponible para separar entrenamiento y validación en orden cronológico con esas mismas columnas: por defecto utiliza las tres observaciones anteriores y reserva el 20 % de las filas utilizables más recientes para validación.
 
 ## Entrenar y evaluar modelos desde la consola
 

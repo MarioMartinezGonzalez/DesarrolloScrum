@@ -84,13 +84,7 @@ def construir_ficha(
     metricas: dict[str, dict[str, float]],
 ) -> FichaModelo:
     """Resume un modelo entrenado para guardarlo junto a sus métricas."""
-    retardos = tuple(
-        sorted(
-            int(columna.rsplit("_", 1)[1])
-            for columna in modelo.columnas_caracteristicas
-            if columna.startswith("demanda_lag_")
-        )
-    )
+    retardos = tuple(sorted(modelo.retardos))
     fechas = entrenamiento.get("fecha")
     tiene_fechas = fechas is not None and len(fechas) > 0
     return FichaModelo(

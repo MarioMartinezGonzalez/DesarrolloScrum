@@ -68,6 +68,39 @@ def test_abre_la_serie_mensual_de_ree(cliente):
 
 
 @pytest.mark.integration
+def test_exige_un_archivo_con_extension_csv(cliente):
+    respuesta = cliente.post("/", data={})
+    otra = cliente.post("/", data={"archivo": (BytesIO(b"a;b\n1;2\n"), "serie.txt")})
+
+    assert respuesta.status_code == 400
+    assert "Selecciona un archivo CSV" in respuesta.get_data(as_text=True)
+    assert otra.status_code == 400
+
+
+@pytest.mark.integration
+def test_exige_que_el_archivo_este_en_utf8(cliente):
+    archivo = BytesIO(b"fecha;demanda\n2025-01-01;\xff\n")
+    respuesta = cliente.post("/", data={"archivo": (archivo, "demanda.csv")})
+
+    assert respuesta.status_code == 400
+    assert "UTF-8" in respuesta.get_data(as_text=True)
+
+
+@pytest.mark.integration
+def test_avisa_cuando_el_archivo_supera_el_limite():
+    aplicacion = crear_aplicacion()
+    aplicacion.config["MAX_CONTENT_LENGTH"] = 16
+    cliente = aplicacion.test_client()
+
+    respuesta = cliente.post(
+        "/", data={"archivo": (BytesIO(b"x" * 128), "demanda.csv")}
+    )
+
+    assert respuesta.status_code == 413
+    assert "8 MB" in respuesta.get_data(as_text=True)
+
+
+@pytest.mark.integration
 def test_indica_error_en_un_csv_mal_formado(cliente):
     archivo = BytesIO(b"fecha;demanda\n2025-01-01;50;60\n")
     respuesta = cliente.post("/", data={"archivo": (archivo, "demanda.csv")})
