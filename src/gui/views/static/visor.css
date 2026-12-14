@@ -135,6 +135,11 @@ main { padding-block: 2rem 3.5rem; }
     font-weight: 450;
 }
 .seleccion :is(select, input):hover { border-color: #6d8978; }
+.seleccion-casilla { display: flex; align-items: center; gap: .5rem; font-size: .82rem; font-weight: 620; }
+.seleccion-casilla input { width: 1rem; min-height: 0; accent-color: var(--acento); }
+.panel-prevision .seleccion-casilla { color: #dae8df; }
+#panel-optimizacion dd { overflow-wrap: anywhere; }
+#panel-optimizacion .nota-demanda { margin-top: .9rem; max-width: 78ch; }
 .lectura {
     display: flex;
     flex-wrap: wrap;

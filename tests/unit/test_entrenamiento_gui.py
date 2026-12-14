@@ -51,6 +51,49 @@ def test_evalua_ambos_modelos_con_test_cronologico(nombre_modelo, monkeypatch):
     assert salida["metricas"]["RMSE"] >= 0
 
 
+@pytest.mark.unit
+def test_optimiza_hiperparametros_y_resume_los_resultados():
+    salida = ejecutar_entrenamiento_y_evaluacion_gui(
+        _csv_demanda(range(100, 143)),
+        nombre_modelo="Regresión lineal",
+        metodo_nulos="eliminar",
+        proporcion_test=0.25,
+        optimizar=True,
+    )
+    optimizacion = salida["optimizacion"]
+
+    assert salida["exito"] is True
+    assert "optimizado" in salida["mensaje"]
+    assert optimizacion["metodo"] == "grid_search"
+    assert optimizacion["tipo_modelo"] == "regresion_lineal"
+    assert optimizacion["combinaciones"] == 10
+    assert optimizacion["filas_validacion"] == 8
+    assert set(optimizacion["mejores_hiperparametros"]) == {"alpha", "fit_intercept"}
+    assert optimizacion["rmse_validacion"] >= 0
+    assert optimizacion["mejora_rmse"] == pytest.approx(
+        optimizacion["rmse_test_sin_optimizar"] - optimizacion["rmse_test"]
+    )
+    assert optimizacion["rmse_test"] == pytest.approx(
+        salida["metricas"]["RMSE"], abs=0.001
+    )
+    assert (
+        salida["grafica_modelo"]["ficha"]["hiperparametros"]
+        == optimizacion["mejores_hiperparametros"]
+    )
+
+
+@pytest.mark.unit
+def test_la_optimizacion_exige_historial_suficiente():
+    with pytest.raises(ValueError, match="optimizar"):
+        ejecutar_entrenamiento_y_evaluacion_gui(
+            _csv_demanda(range(5)),
+            nombre_modelo="Random Forest",
+            metodo_nulos="eliminar",
+            proporcion_test=0.2,
+            optimizar=True,
+        )
+
+
 @pytest.mark.parametrize(
     ("csv", "mensaje"),
     [

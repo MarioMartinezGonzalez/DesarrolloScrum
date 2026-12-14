@@ -327,6 +327,59 @@ def test_evaluacion_navegable_con_ficha_y_mape(cliente):
 
 
 @pytest.mark.integration
+def test_optimizacion_de_hiperparametros_desde_el_visor(cliente):
+    inicio = datetime(2026, 1, 1)
+    filas = [
+        f"{inicio + timedelta(hours=i):%Y-%m-%d %H:%M},{1000 + i}" for i in range(40)
+    ]
+    csv = "\n".join(["Hora,Real", *filas])
+    vista = cliente.post("/", data={"archivo": (BytesIO(csv.encode()), "demanda.csv")})
+    assert vista.status_code == 200
+    assert b'id="campo-optimizar"' in vista.data
+    assert b'id="panel-optimizacion"' in vista.data
+
+    peticion = {
+        "csv_contenido": csv,
+        "nombre_modelo": "Regresión lineal",
+        "evaluar_modelo": True,
+        "optimizar_hiperparametros": True,
+    }
+    respuesta = cliente.post("/api/predecir", json=peticion)
+    assert respuesta.status_code == 200
+    resultado = respuesta.get_json()
+    optimizacion = resultado["optimizacion"]
+    assert optimizacion["metodo"] == "grid_search"
+    assert optimizacion["tipo_modelo"] == "regresion_lineal"
+    assert optimizacion["combinaciones"] == 10
+    assert optimizacion["mejores_hiperparametros"]
+    assert optimizacion["rmse_test"] == pytest.approx(
+        resultado["metricas"]["RMSE"], abs=0.001
+    )
+    assert (
+        resultado["grafica_modelo"]["ficha"]["hiperparametros"]
+        == optimizacion["mejores_hiperparametros"]
+    )
+
+    sin_optimizar = cliente.post(
+        "/api/predecir", json={**peticion, "optimizar_hiperparametros": False}
+    ).get_json()
+    assert "optimizacion" not in sin_optimizar
+
+    desactivada = cliente.post(
+        "/api/predecir",
+        json={**peticion, "evaluar_modelo": False, "horizonte_horas": 24},
+    )
+    assert desactivada.status_code == 400
+    assert "Optimiza" in desactivada.get_json()["mensaje"]
+
+    invalida = cliente.post(
+        "/api/predecir", json={**peticion, "optimizar_hiperparametros": "sí"}
+    )
+    assert invalida.status_code == 400
+    assert "optimización" in invalida.get_json()["mensaje"]
+
+
+@pytest.mark.integration
 def test_evaluacion_devuelve_error_sin_historial(cliente):
     respuesta = cliente.post(
         "/api/predecir",

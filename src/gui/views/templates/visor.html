@@ -134,6 +134,10 @@
                     <label class="seleccion" id="campo-test" hidden>Datos para test (%)
                         <input type="number" id="porcentaje-test" min="1" max="99" value="20" required>
                     </label>
+                    <label class="seleccion-casilla" id="campo-optimizar" hidden>
+                        <input type="checkbox" id="optimizar-hiperparametros">
+                        <span>Optimizar hiperparámetros (Grid Search)</span>
+                    </label>
                     <button class="boton boton-secundario" id="btn-entrenar" type="submit" formnovalidate hidden>Entrenar y evaluar</button>
                 </form>
                 <p id="mensaje-estado" role="status"></p>
@@ -156,6 +160,11 @@
             <details class="tabla" id="ficha-modelo" hidden>
                 <summary>Ficha del modelo</summary>
                 <dl class="archivo-datos"></dl>
+            </details>
+            <details class="tabla" id="panel-optimizacion" hidden>
+                <summary>Resultados de la optimización</summary>
+                <dl class="archivo-datos"></dl>
+                <p class="nota-demanda"></p>
             </details>
             <div class="graficas-demanda">
                 {% for serie, titulo in [('comparativa', 'Comparativa de demanda'), ('real', 'Demanda real'), ('programada', 'Demanda programada'), ('prevista', 'Demanda prevista')] %}

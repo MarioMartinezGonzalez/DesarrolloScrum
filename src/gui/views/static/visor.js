@@ -6,6 +6,9 @@ const panelPrevision = document.querySelector("#panel-prevision");
 const botonPredecir = document.querySelector("#btn-predecir");
 const botonEntrenar = document.querySelector("#btn-entrenar");
 const fichaModelo = document.querySelector("#ficha-modelo");
+const panelOptimizacion = document.querySelector("#panel-optimizacion");
+const campoOptimizar = document.querySelector("#campo-optimizar");
+const optimizarHiperparametros = document.querySelector("#optimizar-hiperparametros");
 const porcentajeTest = document.querySelector("#porcentaje-test");
 const estado = document.querySelector("#mensaje-estado");
 const metricas = document.querySelector("#panel-metricas tbody");
@@ -82,6 +85,8 @@ archivo.addEventListener("change", async () => {
         botonEntrenar.hidden = !entrenable;
         document.querySelector("#campo-test").hidden = !entrenable;
         porcentajeTest.disabled = !entrenable;
+        campoOptimizar.hidden = !entrenable;
+        optimizarHiperparametros.disabled = !entrenable;
     } catch (error) {
         if (error.name === "AbortError") return;
         const aviso = elemento("p", "aviso", "No se pudo cargar la vista previa.");
@@ -437,6 +442,7 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
     boton.textContent = evaluar ? "Entrenando…" : "Generando…";
     resultado.hidden = true;
     enlaceResultados.hidden = true;
+    panelOptimizacion.hidden = true;
     metricas.replaceChildren();
     delete estado.dataset.estado;
     estado.textContent = evaluar ? "Entrenando y evaluando el modelo…" : "Generando la previsión…";
@@ -453,6 +459,7 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
                 ...(evaluar ? {
                     evaluar_modelo: true,
                     proporcion_validacion: porcentajeTest.valueAsNumber / 100,
+                    optimizar_hiperparametros: optimizarHiperparametros.checked,
                 } : {
                     horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
                 }),
@@ -481,6 +488,7 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} ${pasos}.`;
         fichaModelo.hidden = !evaluar;
         if (evaluar) mostrarFicha(grafica.ficha);
+        mostrarOptimizacion(datos.optimizacion);
         resultado.querySelector('[data-color="programada"]').hidden = evaluar;
         mostrarMetricas(datos.modelo, datos.metricas);
         resultado.querySelector('[data-color="referencia_semanal"]').hidden = !datos.metricas_referencia;
@@ -516,6 +524,34 @@ function mostrarFicha({ variable, paso_temporal, metodo, hiperparametros }) {
         grupo.append(elemento("dt", "", titulo), elemento("dd", "", valor));
         return grupo;
     }));
+}
+
+function mostrarOptimizacion(datos) {
+    if (!datos) {
+        panelOptimizacion.hidden = true;
+        return;
+    }
+    const error = (clave) => formatoError.format(datos[clave]);
+    const parametros = Object.entries(datos.mejores_hiperparametros)
+        .map(([clave, valor]) => `${clave} = ${valor === null ? "sin límite" : valor}`)
+        .join(", ");
+    const mejora = datos.mejora_rmse;
+    const campos = [
+        ["Método", datos.metodo === "grid_search" ? "Grid Search con validación temporal" : datos.metodo],
+        ["Combinaciones probadas", numero(datos.combinaciones)],
+        ["Mejor configuración", parametros],
+        ["RMSE en validación", error("rmse_validacion")],
+        [`RMSE en test (sin optimizar: ${error("rmse_test_sin_optimizar")})`, error("rmse_test")],
+        ["MAE en test", error("mae_test")],
+        ["Mejora del RMSE", `${mejora > 0 ? "−" : "+"}${formatoError.format(Math.abs(mejora))}`],
+    ];
+    panelOptimizacion.querySelector("dl").replaceChildren(...campos.map(([titulo, valor]) => {
+        const grupo = elemento("div", "");
+        grupo.append(elemento("dt", "", titulo), elemento("dd", "", valor));
+        return grupo;
+    }));
+    panelOptimizacion.querySelector(".nota-demanda").textContent = datos.justificacion;
+    panelOptimizacion.hidden = false;
 }
 
 function mostrarMetricas(nombre, { MAE, RMSE, MAPE }) {

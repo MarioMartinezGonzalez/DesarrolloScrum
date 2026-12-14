@@ -1,6 +1,9 @@
 """Entrenamiento y evaluación de un modelo desde el visor."""
 
-from typing import TextIO
+from typing import Any, TextIO
+
+import pandas as pd
+from sklearn.model_selection import ParameterGrid
 
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
@@ -11,7 +14,63 @@ from gui.views.ficha_y_grafica_modelo import (
     construir_ficha_modelo,
     preparar_datos_grafica,
 )
-from models.prevision import crear_modelos_demanda
+from models.config_optimizacion import obtener_configuracion_optimizacion
+from models.modelo_demanda import ModeloDemanda
+from models.optimizador_hiperparametros import optimizar_modelo
+from models.prevision import RANDOM_FOREST, REGRESION_LINEAL, crear_modelos_demanda
+
+TIPOS_OPTIMIZACION = {
+    REGRESION_LINEAL: "regresion_lineal",
+    RANDOM_FOREST: "random_forest",
+}
+PROPORCION_VALIDACION = 0.25
+
+
+def _optimizar(
+    nombre_modelo: str,
+    modelo: ModeloDemanda,
+    entrenamiento: pd.DataFrame,
+    test: pd.DataFrame,
+) -> tuple[ModeloDemanda, dict[str, Any]]:
+    """Busca la mejor configuración con un tramo de validación del entrenamiento.
+
+    El test reservado para la evaluación final no participa en la selección: solo
+    se usa para medir el modelo ganador, igual que el resto del visor.
+    """
+    columnas = [f"demanda_lag_{retardo}" for retardo in modelo.retardos]
+    corte = round(len(entrenamiento) * PROPORCION_VALIDACION)
+    if len(entrenamiento) < 3 or corte < 1:
+        raise ValueError(
+            "El CSV no tiene historial suficiente para optimizar los hiperparámetros."
+        )
+
+    ajuste, validacion = entrenamiento.iloc[:-corte], entrenamiento.iloc[-corte:]
+    resultado = optimizar_modelo(
+        TIPOS_OPTIMIZACION[nombre_modelo],
+        ajuste[columnas].to_numpy(),
+        ajuste["demanda"].to_numpy(),
+        validacion[columnas].to_numpy(),
+        validacion["demanda"].to_numpy(),
+        test[columnas].to_numpy(),
+        test["demanda"].to_numpy(),
+    )
+    configuracion = obtener_configuracion_optimizacion()
+    optimizado = ModeloDemanda(regresor=resultado.modelo_entrenado)
+    optimizado.entrenar(entrenamiento)
+    resumen = {
+        "metodo": configuracion.metodo_elegido,
+        "justificacion": configuracion.justificacion,
+        "tipo_modelo": resultado.tipo_modelo,
+        "combinaciones": len(
+            ParameterGrid(configuracion.espacios_hiperparametros[resultado.tipo_modelo])
+        ),
+        "mejores_hiperparametros": dict(resultado.mejores_hiperparametros),
+        "rmse_validacion": round(resultado.metrica_validacion_rmse, 4),
+        "rmse_test": round(resultado.metrica_test_rmse, 4),
+        "mae_test": round(resultado.metrica_test_mae, 4),
+        "filas_validacion": len(validacion),
+    }
+    return optimizado, resumen
 
 
 def ejecutar_entrenamiento_y_evaluacion_gui(
@@ -20,6 +79,7 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
     nombre_modelo: str,
     metodo_nulos: str,
     proporcion_test: float,
+    optimizar: bool = False,
 ) -> dict:
     """Ajusta con el primer tramo y evalúa a un paso sobre el tramo final."""
     datos = leer_demanda_csv(fuente_csv)
@@ -32,7 +92,20 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
         limpios, proporcion_validacion=proporcion_test
     )
     modelo = crear_modelos_demanda(nombre_modelo)[nombre_modelo]
-    modelo.entrenar(entrenamiento)
+    optimizacion: dict[str, Any] | None = None
+    if optimizar:
+        modelo, optimizacion = _optimizar(nombre_modelo, modelo, entrenamiento, test)
+        referencia = crear_modelos_demanda(nombre_modelo)[nombre_modelo]
+        referencia.entrenar(entrenamiento)
+        rmse_referencia = metricas_ventana(
+            test["demanda"], referencia.predecir(test)
+        )["RMSE"]
+        optimizacion["rmse_test_sin_optimizar"] = round(float(rmse_referencia), 4)
+        optimizacion["mejora_rmse"] = round(
+            float(rmse_referencia) - optimizacion["rmse_test"], 4
+        )
+    else:
+        modelo.entrenar(entrenamiento)
     predicciones = modelo.predecir(test)
     metricas = metricas_ventana(test["demanda"], predicciones)
     minutos = paso.total_seconds() / 60
@@ -42,7 +115,11 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
     ficha = construir_ficha_modelo(
         variable="Demanda real",
         metodo=nombre_modelo,
-        hiperparametros=modelo.modelo.get_params(),
+        hiperparametros=(
+            optimizacion["mejores_hiperparametros"]
+            if optimizacion is not None
+            else modelo.modelo.get_params()
+        ),
         metricas={
             clave: valor for clave, valor in metricas.items() if valor is not None
         },
@@ -55,7 +132,7 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
         variable=ficha.variable,
         paso_temporal=paso_temporal,
     )
-    return {
+    salida: dict[str, Any] = {
         "exito": True,
         "mensaje": "Modelo entrenado y evaluado.",
         "modelo": nombre_modelo,
@@ -64,3 +141,7 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
         "metricas": metricas,
         "grafica_modelo": construir_especificacion_grafica(grafica, ficha),
     }
+    if optimizacion is not None:
+        salida["optimizacion"] = optimizacion
+        salida["mensaje"] = "Modelo optimizado, entrenado y evaluado."
+    return salida

@@ -81,10 +81,20 @@ def crear_aplicacion() -> Flask:
         nombre_modelo = peticion.get("nombre_modelo")
         horas = peticion.get("horizonte_horas")
         evaluar_modelo = peticion.get("evaluar_modelo") is True
+        optimizar = peticion.get("optimizar_hiperparametros", False)
         if not isinstance(contenido, str) or not contenido.strip():
             return jsonify(exito=False, mensaje="Selecciona un archivo CSV."), 400
         if metodo not in ("eliminar", "constante"):
             return jsonify(exito=False, mensaje="Método de preprocesado inválido."), 400
+        if type(optimizar) is not bool:
+            return jsonify(
+                exito=False, mensaje="La opción de optimización no es válida."
+            ), 400
+        if optimizar and not evaluar_modelo:
+            return jsonify(
+                exito=False,
+                mensaje="Optimiza los hiperparámetros al entrenar y evaluar el modelo.",
+            ), 400
         horizonte = None
         if horas is not None:
             if type(horas) is not int or not 1 <= horas <= SEMANA / pd.Timedelta(
@@ -121,6 +131,7 @@ def crear_aplicacion() -> Flask:
                             nombre_modelo=nombre_modelo,
                             metodo_nulos=metodo,
                             proporcion_test=proporcion,
+                            optimizar=optimizar,
                         )
                     )
                 return jsonify(
