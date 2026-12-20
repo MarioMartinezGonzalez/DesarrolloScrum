@@ -81,9 +81,7 @@ class ModeloDemanda:
                 "No hay observaciones suficientes para predecir con los retardos del modelo."
             )
 
-        predicciones = self.modelo.predict(
-            ejemplos[self.columnas_caracteristicas]
-        )
+        predicciones = self.modelo.predict(ejemplos[self.columnas_caracteristicas])
         return pd.Series(predicciones, index=ejemplos.index, name="demanda_predicha")
 
     def predecir_siguiente(self, historial: Sequence[float]) -> float:

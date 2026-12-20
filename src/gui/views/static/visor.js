@@ -5,6 +5,8 @@ const estadoCarga = document.querySelector("#estado-carga");
 const panelPrevision = document.querySelector("#panel-prevision");
 const botonPredecir = document.querySelector("#btn-predecir");
 const botonEntrenar = document.querySelector("#btn-entrenar");
+const botonGuardarModelo = document.querySelector("#btn-guardar-modelo");
+const botonCargarModelo = document.querySelector("#btn-cargar-modelo");
 const fichaModelo = document.querySelector("#ficha-modelo");
 const panelOptimizacion = document.querySelector("#panel-optimizacion");
 const campoOptimizar = document.querySelector("#campo-optimizar");
@@ -87,6 +89,8 @@ archivo.addEventListener("change", async () => {
         porcentajeTest.disabled = !entrenable;
         campoOptimizar.hidden = !entrenable;
         optimizarHiperparametros.disabled = !entrenable;
+        botonGuardarModelo.hidden = !entrenable;
+        botonCargarModelo.hidden = !entrenable;
     } catch (error) {
         if (error.name === "AbortError") return;
         const aviso = elemento("p", "aviso", "No se pudo cargar la vista previa.");
@@ -709,3 +713,66 @@ function dibujarDemanda(grafica) {
         ? `${cantidadFormateada} paso${plural} del CSV`
         : `Media por ${granularidad === "dia" ? "día" : granularidad} (${cantidadFormateada} intervalo${plural})`;
 }
+
+botonGuardarModelo?.addEventListener("click", async () => {
+    const nombre = prompt("Nombre del archivo para guardar el modelo (.joblib):", "modelo_optimizado.joblib");
+    if (!nombre) return;
+    delete estado.dataset.estado;
+    estado.textContent = "Guardando modelo…";
+    try {
+        const respuesta = await fetch("/api/modelos/guardar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nombre_archivo: nombre }),
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) estado.dataset.estado = "error";
+        estado.textContent = datos.mensaje || "No se pudo guardar el modelo.";
+    } catch {
+        estado.dataset.estado = "error";
+        estado.textContent = "Error de conexión al guardar el modelo.";
+    }
+});
+
+botonCargarModelo?.addEventListener("click", async () => {
+    try {
+        const listaRes = await fetch("/api/modelos");
+        const listaDatos = await listaRes.json();
+        const sugerencia = listaDatos.modelos?.[0] ?? "modelo_optimizado.joblib";
+        const disponibles = listaDatos.modelos?.length ? `\nDisponibles: ${listaDatos.modelos.join(", ")}` : "";
+        const nombre = prompt(`Nombre del modelo a cargar (.joblib):${disponibles}`, sugerencia);
+        if (!nombre) return;
+
+        delete estado.dataset.estado;
+        estado.textContent = "Cargando modelo…";
+        const respuesta = await fetch("/api/modelos/cargar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nombre_archivo: nombre }),
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) {
+            estado.dataset.estado = "error";
+            estado.textContent = datos.mensaje || "No se pudo cargar el modelo.";
+            return;
+        }
+        const meta = datos.metadatos;
+        fichaModelo.hidden = false;
+        mostrarFicha({
+            variable: meta.variable_observada,
+            paso_temporal: meta.paso_temporal,
+            metodo: meta.metodo_predictivo,
+            hiperparametros: meta.hiperparametros || {},
+        });
+        if (meta.metricas) {
+            metricas.replaceChildren();
+            mostrarMetricas(meta.metodo_predictivo, meta.metricas);
+        }
+        resultado.hidden = false;
+        enlaceResultados.hidden = false;
+        estado.textContent = datos.mensaje;
+    } catch {
+        estado.dataset.estado = "error";
+        estado.textContent = "Error de conexión al cargar el modelo.";
+    }
+});

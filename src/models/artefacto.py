@@ -57,9 +57,9 @@ def formatear_ficha(ficha: FichaModelo) -> str:
     lineas = [
         f"Ficha del modelo: {ficha.nombre}",
         f"Algoritmo: {ficha.algoritmo}",
-        (
-            f"Parámetros: {_formatear_parametros(ficha.parametros)}"
-        ).replace("\n", "\n" + " " * len("Parámetros: ")),
+        (f"Parámetros: {_formatear_parametros(ficha.parametros)}").replace(
+            "\n", "\n" + " " * len("Parámetros: ")
+        ),
         f"Retardos: {retardos}",
         f"Características: {', '.join(ficha.caracteristicas) or '—'}",
         f"Entrenado el: {ficha.entrenado_en}",
@@ -140,9 +140,7 @@ def cargar_modelos(ruta: str | Path) -> ArtefactoModelo:
         TypeError,
         ValueError,
     ) as error:
-        raise ValueError(
-            "El fichero no contiene un modelo guardado válido."
-        ) from error
+        raise ValueError("El fichero no contiene un modelo guardado válido.") from error
 
     if not isinstance(contenido, dict) or contenido.get("version") != VERSION:
         raise ValueError(

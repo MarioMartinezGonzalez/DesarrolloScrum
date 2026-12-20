@@ -95,6 +95,4 @@ def test_separar_ventanas_rechaza_series_cortas_o_ventanas_vacias():
             datos["fecha"].iloc[:1],
         )
     with pytest.raises(ValueError, match="duración positiva"):
-        separar_ventanas(
-            datos, pd.DateOffset(days=1), pd.Timedelta(0), datos["fecha"]
-        )
+        separar_ventanas(datos, pd.DateOffset(days=1), pd.Timedelta(0), datos["fecha"])
