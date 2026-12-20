@@ -72,6 +72,47 @@ uv run desarrolloscrum modelo ficha modelos/demanda.pkl
 
 `modelo cargar` valida el fichero y confirma qué modelos contiene. `modelo ficha` imprime en la consola la ficha técnica de cada modelo: algoritmo, hiperparámetros, retardos, características, fecha de entrenamiento, CSV de origen, periodo y filas de entrenamiento, y las métricas de entrenamiento y test. El fichero se escribe con `pickle`, así que solo conviene cargarlo si procede de una ejecución propia.
 
+## Manual de usuario (flujos web y consola)
+
+Esta sección resume el recorrido completo para operar con la aplicación, tanto desde la interfaz web como desde la línea de comandos (CLI).
+
+### Flujo en la interfaz web (`http://127.0.0.1:8765`)
+
+1. **Iniciar el visor y cargar datos:**
+   - Ejecuta `uv run desarrolloscrum` y abre `http://127.0.0.1:8765` en el navegador.
+   - Pulsa **Abrir CSV** y selecciona un fichero de demanda (por ejemplo, `data/DatasetsCampusVirtual/Muestra_Prevision_Demanda.csv` o `Dataset_Prevision_Demanda.csv`).
+   - Revisa la tabla de previsualización y las gráficas iniciales. Con el selector **Gráfica** puedes cambiar entre serie temporal, histograma o diagrama de caja.
+2. **Preprocesado y previsión de demanda:**
+   - En el panel **Previsión de demanda**, selecciona el modelo (**Regresión lineal** o **Random Forest**) y el horizonte de predicción (hasta 7 días).
+   - El visor gestiona los datos ausentes respetando el orden cronológico y muestra las curvas de demanda real, programada y prevista, junto con sus métricas (`MAE`, `RMSE` y `MAPE`).
+3. **Entrenamiento, evaluación y optimización:**
+   - Utiliza la opción **Entrenar y evaluar** para ajustar el modelo con el tramo inicial y evaluarlo en el porcentaje final.
+   - Si deseas ajustar hiperparámetros, activa la opción de **optimización (Grid Search)**: el sistema separa de forma cronológica y disjunta entrenamiento, validación y test, elige la mejor configuración y actualiza la ficha técnica con el paso temporal, el método, los hiperparámetros optimizados y las métricas.
+4. **Guardar y cargar modelos optimizados:**
+   - Tras entrenar u optimizar un modelo, pulsa **Guardar modelo** para almacenarlo en disco en el directorio de confianza del proyecto (junto con su fichero de integridad `.sha256`).
+   - Para recuperar un modelo guardado en una sesión posterior, pulsa **Cargar modelo**: el visor validará su integridad y mostrará de nuevo su ficha técnica, hiperparámetros y métricas.
+
+### Flujo en consola (CLI)
+
+1. **Entrenamiento y evaluación interactiva:**
+   ```bash
+   uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_Demanda.csv
+   ```
+   Permite revisar las filas iniciales, elegir el tratamiento de valores nulos (`eliminar`, `media`, `mediana` o `constante`) y confirmar antes de evaluar ambos modelos.
+
+2. **Entrenamiento automatizado y guardado:**
+   ```bash
+   uv run desarrolloscrum prevision data/DatasetsCampusVirtual/Dataset_Prevision_Demanda.csv \
+     --entrenamiento "12 meses" --test "1 mes" --nulos mediana --ventana "7 días" \
+     --guardar-modelo modelos/demanda.pkl
+   ```
+
+3. **Carga y consulta de ficha técnica:**
+   ```bash
+   uv run desarrolloscrum modelo cargar modelos/demanda.pkl
+   uv run desarrolloscrum modelo ficha modelos/demanda.pkl
+   ```
+
 ## Pruebas
 
 Para ejecutar la suite completa de pruebas con `pytest`:
