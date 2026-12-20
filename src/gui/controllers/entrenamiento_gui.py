@@ -1,5 +1,6 @@
 """Entrenamiento y evaluación de un modelo desde el visor."""
 
+from pathlib import Path
 from typing import Any, TextIO
 
 import pandas as pd
@@ -17,6 +18,7 @@ from gui.views.ficha_y_grafica_modelo import (
 from models.config_optimizacion import obtener_configuracion_optimizacion
 from models.modelo_demanda import ModeloDemanda
 from models.optimizador_hiperparametros import optimizar_modelo
+from models.persistencia import cargar_modelo, guardar_modelo
 from models.prevision import RANDOM_FOREST, REGRESION_LINEAL, crear_modelos_demanda
 
 TIPOS_OPTIMIZACION = {
@@ -97,9 +99,9 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
         modelo, optimizacion = _optimizar(nombre_modelo, modelo, entrenamiento, test)
         referencia = crear_modelos_demanda(nombre_modelo)[nombre_modelo]
         referencia.entrenar(entrenamiento)
-        rmse_referencia = metricas_ventana(
-            test["demanda"], referencia.predecir(test)
-        )["RMSE"]
+        rmse_referencia = metricas_ventana(test["demanda"], referencia.predecir(test))[
+            "RMSE"
+        ]
         optimizacion["rmse_test_sin_optimizar"] = round(float(rmse_referencia), 4)
         optimizacion["mejora_rmse"] = round(
             float(rmse_referencia) - optimizacion["rmse_test"], 4
@@ -144,4 +146,101 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
     if optimizacion is not None:
         salida["optimizacion"] = optimizacion
         salida["mensaje"] = "Modelo optimizado, entrenado y evaluado."
+    _ULTIMO_MODELO_GUI.update(
+        {
+            "modelo": modelo,
+            "descripcion": (
+                f"Modelo {nombre_modelo} optimizado desde GUI"
+                if optimizacion is not None
+                else f"Modelo {nombre_modelo} entrenado desde GUI"
+            ),
+            "paso_temporal": paso_temporal,
+            "metricas": {
+                clave: valor for clave, valor in metricas.items() if valor is not None
+            },
+        }
+    )
     return salida
+
+
+DIRECTORIO_MODELOS_GUI = Path("data/modelos")
+_ULTIMO_MODELO_GUI: dict[str, Any] = {}
+
+
+def guardar_ultimo_modelo_gui(nombre_archivo: str) -> dict[str, Any]:
+    """Guarda en disco el último modelo entrenado u optimizado desde la GUI."""
+    if not _ULTIMO_MODELO_GUI:
+        return {
+            "exito": False,
+            "mensaje": "Entrena o evalúa un modelo antes de guardarlo.",
+        }
+
+    nombre_limpio = Path(nombre_archivo.strip()).name
+    if not nombre_limpio:
+        return {
+            "exito": False,
+            "mensaje": "Introduce un nombre de archivo válido.",
+        }
+    if not nombre_limpio.lower().endswith(".joblib"):
+        nombre_limpio = f"{nombre_limpio}.joblib"
+
+    destino = DIRECTORIO_MODELOS_GUI / nombre_limpio
+    try:
+        ruta_guardada = guardar_modelo(
+            _ULTIMO_MODELO_GUI["modelo"],
+            destino,
+            descripcion=_ULTIMO_MODELO_GUI["descripcion"],
+            paso_temporal=_ULTIMO_MODELO_GUI["paso_temporal"],
+            variable_observada="Demanda real",
+            metricas=_ULTIMO_MODELO_GUI["metricas"],
+        )
+    except (OSError, TypeError, ValueError) as error:
+        return {"exito": False, "mensaje": str(error)}
+
+    return {
+        "exito": True,
+        "mensaje": f"Modelo guardado correctamente en {ruta_guardada.name}.",
+        "archivo": ruta_guardada.name,
+        "ruta": str(ruta_guardada),
+    }
+
+
+def cargar_modelo_gui(nombre_archivo: str) -> dict[str, Any]:
+    """Carga un modelo .joblib de confianza y devuelve su ficha y estado."""
+    nombre_limpio = Path(nombre_archivo.strip()).name
+    if not nombre_limpio:
+        return {"exito": False, "mensaje": "Selecciona un archivo de modelo válido."}
+
+    origen = DIRECTORIO_MODELOS_GUI / nombre_limpio
+    try:
+        recuperado = cargar_modelo(
+            origen,
+            directorio_confianza=DIRECTORIO_MODELOS_GUI,
+        )
+    except (FileNotFoundError, ValueError) as error:
+        return {"exito": False, "mensaje": str(error)}
+
+    modelo = recuperado["modelo"]
+    metadatos = recuperado["metadatos"]
+    _ULTIMO_MODELO_GUI.update(
+        {
+            "modelo": modelo,
+            "descripcion": metadatos.get("descripcion", "Modelo cargado"),
+            "paso_temporal": metadatos.get("paso_temporal", "1 paso"),
+            "metricas": metadatos.get("metricas", {}),
+        }
+    )
+
+    return {
+        "exito": True,
+        "mensaje": f"Modelo '{nombre_limpio}' cargado correctamente.",
+        "archivo": nombre_limpio,
+        "metadatos": metadatos,
+    }
+
+
+def listar_modelos_guardados_gui() -> list[str]:
+    """Devuelve los nombres de los modelos .joblib disponibles en el directorio de confianza."""
+    if not DIRECTORIO_MODELOS_GUI.is_dir():
+        return []
+    return sorted(p.name for p in DIRECTORIO_MODELOS_GUI.glob("*.joblib"))

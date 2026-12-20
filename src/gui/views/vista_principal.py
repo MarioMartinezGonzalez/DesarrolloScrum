@@ -154,6 +154,30 @@ def crear_aplicacion() -> Flask:
         )
         return jsonify(resultado), 200 if resultado["exito"] else 400
 
+    @app.get("/api/modelos")
+    def api_listar_modelos():
+        from gui.controllers.entrenamiento_gui import listar_modelos_guardados_gui
+
+        return jsonify(exito=True, modelos=listar_modelos_guardados_gui())
+
+    @app.post("/api/modelos/guardar")
+    def api_guardar_modelo():
+        from gui.controllers.entrenamiento_gui import guardar_ultimo_modelo_gui
+
+        peticion = request.get_json(silent=True) or {}
+        nombre = str(peticion.get("nombre_archivo", "")).strip()
+        resultado = guardar_ultimo_modelo_gui(nombre)
+        return jsonify(resultado), 200 if resultado["exito"] else 400
+
+    @app.post("/api/modelos/cargar")
+    def api_cargar_modelo():
+        from gui.controllers.entrenamiento_gui import cargar_modelo_gui
+
+        peticion = request.get_json(silent=True) or {}
+        nombre = str(peticion.get("nombre_archivo", "")).strip()
+        resultado = cargar_modelo_gui(nombre)
+        return jsonify(resultado), 200 if resultado["exito"] else 400
+
     return app
 
 
