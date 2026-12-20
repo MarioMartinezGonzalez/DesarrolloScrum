@@ -83,6 +83,4 @@ def test_rechaza_opciones_de_relleno_invalidas() -> None:
     with pytest.raises(ValueError, match="Elige eliminar"):
         preprocesar_demanda(datos, "desconocido")
     with pytest.raises(ValueError, match="ninguna observación"):
-        preprocesar_demanda(
-            datos.assign(demanda=[None, None, None]), "eliminar"
-        )
+        preprocesar_demanda(datos.assign(demanda=[None, None, None]), "eliminar")

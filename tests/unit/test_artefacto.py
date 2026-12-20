@@ -54,7 +54,9 @@ def test_guardar_y_cargar_conserva_los_modelos_y_su_ficha(tmp_path):
 
     assert recuperado.nombres == [nombre]
     assert recuperado.fichas[nombre] == artefacto.fichas[nombre]
-    fila = pd.DataFrame({"demanda_lag_1": [10.0], "demanda_lag_2": [9.0], "demanda_lag_3": [8.0]})
+    fila = pd.DataFrame(
+        {"demanda_lag_1": [10.0], "demanda_lag_2": [9.0], "demanda_lag_3": [8.0]}
+    )
     assert recuperado.modelos[nombre].predecir(fila).iat[0] == pytest.approx(
         origen.predecir(fila).iat[0]
     )
@@ -93,9 +95,7 @@ def test_rechaza_ficheros_que_no_son_modelos(tmp_path):
 @pytest.mark.unit
 def test_no_guarda_un_artefacto_sin_modelos(tmp_path):
     with pytest.raises(ValueError):
-        guardar_modelos(
-            tmp_path / "modelo.pkl", ArtefactoModelo(fichas={}, modelos={})
-        )
+        guardar_modelos(tmp_path / "modelo.pkl", ArtefactoModelo(fichas={}, modelos={}))
 
 
 @pytest.mark.unit
@@ -116,9 +116,18 @@ def test_rechaza_artefactos_incompletos_o_con_otra_version(tmp_path):
     casos = [
         ({"version": 1, "fichas": {}, "modelos": {}}, "modelos guardados"),
         ({"version": 1, "fichas": {}, "modelos": {nombre: modelo}}, "incompleto"),
-        ({"version": 1, "fichas": {nombre: ficha}, "modelos": {nombre: "no"}}, "demanda válidos"),
-        ({"version": 1, "fichas": {nombre: "no"}, "modelos": {nombre: modelo}}, "fichas de modelo válidas"),
-        ({"version": 99, "fichas": {nombre: ficha}, "modelos": {nombre: modelo}}, "versión"),
+        (
+            {"version": 1, "fichas": {nombre: ficha}, "modelos": {nombre: "no"}},
+            "demanda válidos",
+        ),
+        (
+            {"version": 1, "fichas": {nombre: "no"}, "modelos": {nombre: modelo}},
+            "fichas de modelo válidas",
+        ),
+        (
+            {"version": 99, "fichas": {nombre: ficha}, "modelos": {nombre: modelo}},
+            "versión",
+        ),
     ]
 
     ruta = tmp_path / "modelo.pkl"

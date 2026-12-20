@@ -103,9 +103,7 @@ def _guardar_si_procede(
         )
         for nombre, modelo in modelos.items()
     }
-    guardada = guardar_modelos(
-        destino, ArtefactoModelo(fichas=fichas, modelos=modelos)
-    )
+    guardada = guardar_modelos(destino, ArtefactoModelo(fichas=fichas, modelos=modelos))
     print(f"Modelo guardado en {guardada}.")
 
 
@@ -233,9 +231,7 @@ def ejecutar_carga_modelo(ruta: Path) -> None:
         f"Modelo cargado desde {ruta}: {len(artefacto.modelos)} modelo(s) "
         f"({', '.join(artefacto.nombres)})."
     )
-    print(
-        f"Ejecuta «desarrolloscrum modelo ficha {ruta}» para ver la ficha completa."
-    )
+    print(f"Ejecuta «desarrolloscrum modelo ficha {ruta}» para ver la ficha completa.")
 
 
 def ejecutar_ficha_modelo(ruta: Path) -> None:
