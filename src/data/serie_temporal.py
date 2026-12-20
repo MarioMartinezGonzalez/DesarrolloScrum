@@ -116,3 +116,73 @@ def _validar_retardos(retardos: Sequence[int]) -> tuple[int, ...]:
     if len(set(retardos)) != len(retardos):
         raise ValueError("Los retardos deben ser distintos.")
     return retardos
+
+
+def generar_ventanas_incrementales(
+    datos: pd.DataFrame,
+    *,
+    tamano_entrenamiento_inicial: int,
+    tamano_validacion: int,
+    tamano_test: int,
+    paso_incremento: int | None = None,
+) -> list[dict[str, pd.DataFrame]]:
+    """Divide la serie en incrementos temporales disjuntos de train, val y test.
+
+    Cada incremento amplía cronológicamente el conjunto de entrenamiento (ventana
+    incremental) y reserva inmediatamente después dos ventanas fijas y disjuntas:
+    una de validación y otra de test. Nunca realiza particiones aleatorias.
+
+    Lanza ValueError si los tamaños no son enteros positivos, faltan columnas
+    requeridas o el dataset no tiene suficientes filas para al menos un incremento.
+    """
+    columnas = ["fecha", "demanda"]
+    if not all(columna in datos for columna in columnas):
+        raise ValueError("Se requieren las columnas fecha y demanda.")
+    if not is_datetime64_any_dtype(datos["fecha"]) or not is_numeric_dtype(
+        datos["demanda"]
+    ):
+        raise ValueError("Se requieren fechas convertidas y demanda numérica.")
+
+    for nombre, valor in (
+        ("entrenamiento inicial", tamano_entrenamiento_inicial),
+        ("validación", tamano_validacion),
+        ("test", tamano_test),
+    ):
+        if type(valor) is not int or valor < 1:
+            raise ValueError(
+                f"El tamaño de la ventana de {nombre} debe ser un entero positivo."
+            )
+
+    paso = tamano_test if paso_incremento is None else paso_incremento
+    if type(paso) is not int or paso < 1:
+        raise ValueError("El paso de incremento debe ser un entero positivo.")
+
+    serie = datos.sort_values("fecha", ignore_index=True)
+    if serie["fecha"].isna().any() or serie["fecha"].duplicated().any():
+        raise ValueError("La serie contiene fechas nulas o duplicadas.")
+
+    minimo_filas = tamano_entrenamiento_inicial + tamano_validacion + tamano_test
+    total_filas = len(serie)
+    if total_filas < minimo_filas:
+        raise ValueError(
+            f"Datos insuficientes: se necesitan al menos {minimo_filas} filas "
+            f"para formar un incremento ({tamano_entrenamiento_inicial} train + "
+            f"{tamano_validacion} validación + {tamano_test} test), "
+            f"pero el dataset solo tiene {total_filas}."
+        )
+
+    incrementos: list[dict[str, pd.DataFrame]] = []
+    fin_train = tamano_entrenamiento_inicial
+    while fin_train + tamano_validacion + tamano_test <= total_filas:
+        fin_val = fin_train + tamano_validacion
+        fin_test = fin_val + tamano_test
+        incrementos.append(
+            {
+                "entrenamiento": serie.iloc[:fin_train].reset_index(drop=True),
+                "validacion": serie.iloc[fin_train:fin_val].reset_index(drop=True),
+                "test": serie.iloc[fin_val:fin_test].reset_index(drop=True),
+            }
+        )
+        fin_train += paso
+
+    return incrementos
