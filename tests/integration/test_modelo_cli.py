@@ -20,7 +20,7 @@ def test_prevision_guarda_el_modelo_y_la_consola_muestra_su_ficha(
 ):
     csv = tmp_path / "demanda.csv"
     _escribir_demanda_con_fechas(csv)
-    modelo = tmp_path / "modelo.pkl"
+    modelo = tmp_path / "modelos" / "demanda.pkl"
 
     monkeypatch.setattr(
         sys,
