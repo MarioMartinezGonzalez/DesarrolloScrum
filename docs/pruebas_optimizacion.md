@@ -15,3 +15,9 @@ El RMSE medio fue 184,84. En el último incremento el modelo de referencia y el 
 
 4. Al probar el guardado, el diálogo del navegador impidió completar la operación. Lo sustituimos por un campo de archivo. Repetimos el entrenamiento y la optimización con la muestra, guardamos el modelo y lo recuperamos desde el visor y la consola. La ficha conservó el paso de cinco minutos y el RMSE de 140,43. El visor permitió volver a optimizar.
 5. Desde un clon limpio ejecutamos `uv sync --locked`, comprobamos el arranque y repetimos el entrenamiento con la muestra. Con Python 3.13.15, `uv run pytest -q` completó las 154 pruebas con un 93 % de cobertura.
+
+## Verificación de las correcciones
+
+Repetimos la búsqueda con el CSV de optimización. El RMSE medio de validación de la combinación ganadora pasó de 180,5653 a 184,2993 al incorporar la segunda ventana. El RMSE de test fue 188,0333 y 181,6374 respectivamente. Las ventanas se procesan una a una.
+
+En Chromium guardamos el modelo de la muestra, lo recuperamos y pedimos una previsión de una hora. El visor indicó doce pasos con el modelo activo. La prueba de integración sustituye la salida del modelo recuperado por un valor conocido y comprueba los doce resultados. Esta comprobación de funcionamiento reutiliza la muestra y no mide la precisión sobre datos nuevos.

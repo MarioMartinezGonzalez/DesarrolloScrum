@@ -17,7 +17,10 @@ from gui.controllers.controlador_prediccion import (
     ControladorPrediccion,
     comparar_demanda,
 )
-from gui.controllers.entrenamiento_gui import ejecutar_entrenamiento_y_evaluacion_gui
+from gui.controllers.entrenamiento_gui import (
+    ejecutar_entrenamiento_y_evaluacion_gui,
+    obtener_modelo_gui,
+)
 from models.prevision import MODELOS_DEMANDA
 from models.prevision_estacional import SEMANA
 
@@ -146,6 +149,9 @@ def crear_aplicacion() -> Flask:
                         metodo_nulos=metodo,
                         proporcion_validacion=proporcion,
                         horizonte=horizonte,
+                        modelo_activo=obtener_modelo_gui(peticion["id_modelo"])
+                        if "id_modelo" in peticion
+                        else None,
                     )
                 )
             except ValueError as error:
@@ -171,6 +177,11 @@ def crear_aplicacion() -> Flask:
 
         peticion = request.get_json(silent=True) or {}
         nombre = str(peticion.get("nombre_archivo", "")).strip()
+        if "id_modelo" in peticion:
+            try:
+                obtener_modelo_gui(peticion["id_modelo"])
+            except ValueError as error:
+                return jsonify(exito=False, mensaje=str(error)), 400
         resultado = guardar_ultimo_modelo_gui(nombre)
         return jsonify(resultado), 200 if resultado["exito"] else 400
 

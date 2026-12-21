@@ -412,3 +412,27 @@ def test_incrementos_configurables_del_visor(cliente):
     assert all(paso["test"] == paso["validacion"] == 5 for paso in pasos)
     peticion["ventanas"]["inicial"] = 25
     assert cliente.post("/api/predecir", json=peticion).status_code == 400
+
+
+@pytest.mark.integration
+def test_prevision_con_modelo_recuperado(cliente, tmp_path, monkeypatch):
+    from gui.controllers import entrenamiento_gui
+
+    monkeypatch.setattr(entrenamiento_gui, "DIRECTORIO_MODELOS_GUI", tmp_path)
+    monkeypatch.setattr(entrenamiento_gui, "_ULTIMO_MODELO_GUI", {})
+    muestra = RAIZ / "data/DatasetsCampusVirtual/Muestra_Prevision_Demanda.csv"
+    datos = {"csv_contenido": muestra.read_text(), "nombre_modelo": "Regresión lineal"}
+    inicial = cliente.post(
+        "/api/predecir", json={**datos, "evaluar_modelo": True}
+    ).get_json()
+    archivo = {"nombre_archivo": "prueba.joblib"}
+    assert cliente.post("/api/modelos/guardar", json=archivo).status_code == 200
+    cargado = cliente.post("/api/modelos/cargar", json=archivo).get_json()
+    modelo = entrenamiento_gui.obtener_modelo_gui(cargado["id_modelo"])
+    monkeypatch.setattr(modelo, "predecir_siguiente", lambda historial: 12345.0)
+    datos["horizonte_horas"] = 1
+    datos["id_modelo"] = cargado["id_modelo"]
+    resultado = cliente.post("/api/predecir", json=datos).get_json()
+    assert resultado["series_demanda"]["prevista"] == [12345.0] * 12
+    datos["id_modelo"] = inicial["id_modelo"]
+    assert cliente.post("/api/predecir", json=datos).status_code == 400

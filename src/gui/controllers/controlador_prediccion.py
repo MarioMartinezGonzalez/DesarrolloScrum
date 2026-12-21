@@ -61,6 +61,7 @@ def comparar_demanda(
     metodo_nulos: str,
     proporcion_validacion: float,
     horizonte: pd.Timedelta | None = None,
+    modelo_activo: ModeloDemanda | None = None,
 ) -> dict[str, object]:
     """Compara la demanda real y programada con el pronóstico en la ventana final."""
     datos = leer_demanda_csv(fuente_csv, incluir_programada=True)
@@ -98,10 +99,15 @@ def comparar_demanda(
         pronosticar_estacional(
             historial, validacion.index, horizonte, nombre_modelo=nombre_modelo
         )
-        if horizonte is not None
+        if horizonte is not None and modelo_activo is None
         else None
     )
-    if prevista is None:
+    if modelo_activo is not None:
+        prevista = pd.Series(
+            pronosticar(modelo_activo, historial, pasos=len(validacion)),
+            index=validacion.index,
+        )
+    elif prevista is None:
         modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
         prevista = pd.Series(
             pronosticar(modelos[nombre_modelo], historial, pasos=len(validacion)),

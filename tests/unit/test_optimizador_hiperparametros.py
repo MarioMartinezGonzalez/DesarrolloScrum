@@ -126,3 +126,26 @@ class TestOptimizadorHiperparametros:
             optimizar_modelo(
                 "regresion_lineal", vacio_x, vacio_y, vacio_x, vacio_y, vacio_x, vacio_y
             )
+
+
+def test_seleccion_acumula_validaciones_sin_consultar_test():
+    historial = {}
+    x = np.array([[0.0], [1.0]])
+    y = np.array([0.0, 1.0])
+
+    def buscar(valor, acumulado):
+        return optimizar_modelo(
+            "regresion_lineal",
+            x,
+            y,
+            np.array([[10.0]]),
+            np.array([valor]),
+            x,
+            y,
+            {"alpha": [0.0, 1000.0]},
+            historial_validacion=acumulado,
+        )
+
+    buscar(10.0, historial)
+    assert buscar(4.0, {}).mejores_hiperparametros["alpha"] == 1000.0
+    assert buscar(4.0, historial).mejores_hiperparametros["alpha"] == 0.0

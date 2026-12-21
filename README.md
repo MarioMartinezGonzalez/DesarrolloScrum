@@ -95,10 +95,33 @@ Esta sección resume el recorrido completo para operar con la aplicación, tanto
 3. **Entrenamiento, evaluación y optimización:**
    - Selecciona la fecha y la columna de demanda real. En los CSV del campus corresponden a **Hora** y **Real**. Elige cuántos valores anteriores usar y el porcentaje final de test. Pulsa **Entrenar y evaluar** y abre **Ficha del modelo** para ver el método, el paso temporal y los parámetros.
    - Con un modelo entrenado o recuperado, abre el CSV actualizado y marca **Optimizar hiperparámetros**. Introduce en filas el entrenamiento inicial, la validación, el test y el incremento. Con los campos vacíos el visor genera dos incrementos para los datos del campus. Si faltan filas, reduce las ventanas y vuelve a ejecutar **Entrenar y evaluar**.
-   - En **Resultados de la optimización** consulta el tamaño de cada conjunto, el RMSE por incremento y su media. La ficha y las curvas corresponden al último incremento. La búsqueda elige los parámetros con validación y vuelve a ajustar con entrenamiento y validación antes de medir el error en test.
+   - En **Resultados de la optimización** consulta el tamaño de cada conjunto, el RMSE por incremento y su media. La ficha y las curvas corresponden al último incremento. En cada incremento, la búsqueda selecciona la combinación con menor RMSE medio en las validaciones disponibles hasta ese momento y vuelve a ajustar con entrenamiento y validación antes de medir el error en test.
 4. **Guardar y cargar modelos optimizados**
    - Escribe un nombre nuevo en **Archivo de modelo**, por ejemplo `demanda.joblib`, y pulsa **Guardar modelo**. Conserva el archivo y su huella `.sha256` en `data/modelos/`.
    - Para recuperarlo, abre un CSV de demanda, selecciona el archivo en ese mismo campo y pulsa **Cargar modelo**. Comprueba las métricas y la ficha antes de optimizar de nuevo. Utiliza solo archivos de confianza.
+
+Al pulsar **Generar previsión** con el mismo método seleccionado, el visor utiliza el modelo activo. El resumen indica las filas de historial y los pasos previstos. Para evaluar con datos independientes, carga un CSV cuya ventana de previsión sea posterior al periodo usado para ajustar el modelo.
+
+<details>
+<summary>Capturas del visor con la muestra del campus</summary>
+
+**Carga del CSV y selección de variables**
+
+![Serie real y controles de entrenamiento](docs/images/carga.png)
+
+**Comparación de los dos incrementos**
+
+![Tamaños de las ventanas y errores de validación y test](docs/images/optimizacion.png)
+
+**Ficha del modelo recuperado**
+
+![Métricas, paso temporal e hiperparámetros del archivo guardado](docs/images/recuperacion.png)
+
+**Previsión de una hora con el modelo activo**
+
+![Comparativa y curvas individuales de las doce observaciones](docs/images/prevision.png)
+
+</details>
 
 ### Flujo en consola (CLI)
 

@@ -1,4 +1,4 @@
-from collections.abc import Sequence
+from collections.abc import Iterator, Sequence
 from math import ceil
 
 import pandas as pd
@@ -126,6 +126,26 @@ def generar_ventanas_incrementales(
     tamano_test: int,
     paso_incremento: int | None = None,
 ) -> list[dict[str, pd.DataFrame]]:
+    """Devuelve todas las ventanas para los consumidores que necesitan una lista."""
+    return list(
+        iterar_ventanas_incrementales(
+            datos,
+            tamano_entrenamiento_inicial=tamano_entrenamiento_inicial,
+            tamano_validacion=tamano_validacion,
+            tamano_test=tamano_test,
+            paso_incremento=paso_incremento,
+        )
+    )
+
+
+def iterar_ventanas_incrementales(
+    datos: pd.DataFrame,
+    *,
+    tamano_entrenamiento_inicial: int,
+    tamano_validacion: int,
+    tamano_test: int,
+    paso_incremento: int | None = None,
+) -> Iterator[dict[str, pd.DataFrame]]:
     """Divide la serie en incrementos temporales disjuntos de train, val y test.
 
     Cada incremento amplía cronológicamente el conjunto de entrenamiento (ventana
@@ -171,12 +191,11 @@ def generar_ventanas_incrementales(
             f"pero el dataset solo tiene {total_filas}."
         )
 
-    incrementos: list[dict[str, pd.DataFrame]] = []
     fin_train = tamano_entrenamiento_inicial
     while fin_train + tamano_validacion + tamano_test <= total_filas:
         fin_val = fin_train + tamano_validacion
         fin_test = fin_val + tamano_test
-        incrementos.append(
+        yield (
             {
                 "entrenamiento": serie.iloc[:fin_train].reset_index(drop=True),
                 "validacion": serie.iloc[fin_train:fin_val].reset_index(drop=True),
@@ -184,5 +203,3 @@ def generar_ventanas_incrementales(
             }
         )
         fin_train += paso
-
-    return incrementos

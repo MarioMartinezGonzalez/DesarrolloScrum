@@ -2,13 +2,14 @@
 
 from pathlib import Path
 from typing import Any, TextIO
+from uuid import uuid4
 
 import pandas as pd
 from sklearn.model_selection import ParameterGrid
 
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
-from data.serie_temporal import generar_ventanas_incrementales, preparar_serie_temporal
+from data.serie_temporal import iterar_ventanas_incrementales, preparar_serie_temporal
 from gui.controllers.controlador_prediccion import metricas_ventana
 from gui.views.ficha_y_grafica_modelo import (
     construir_especificacion_grafica,
@@ -34,6 +35,7 @@ def _optimizar(
     entrenamiento: pd.DataFrame,
     test: pd.DataFrame,
     filas_validacion: int | None = None,
+    historial_validacion: dict | None = None,
 ) -> tuple[ModeloDemanda, dict[str, Any]]:
     """Busca la mejor configuración con un tramo de validación del entrenamiento.
 
@@ -56,6 +58,7 @@ def _optimizar(
         validacion["demanda"].to_numpy(),
         test[columnas].to_numpy(),
         test["demanda"].to_numpy(),
+        historial_validacion=historial_validacion,
     )
     configuracion = obtener_configuracion_optimizacion()
     optimizado = ModeloDemanda(
@@ -114,7 +117,7 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
                 raise ValueError("Revisa las ventanas de optimización.")
             serie = pd.concat([entrenamiento, test], ignore_index=True)
             bloque = max(1, len(serie) // 5)
-            incrementos = generar_ventanas_incrementales(
+            incrementos = iterar_ventanas_incrementales(
                 serie,
                 tamano_entrenamiento_inicial=ventanas.get(
                     "inicial", len(serie) - 3 * bloque
@@ -123,6 +126,7 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
                 tamano_test=ventanas.get("test", bloque),
                 paso_incremento=ventanas.get("paso"),
             )
+            historial_validacion = {}
             resultados = []
             for ventana in incrementos:
                 ajuste = ventana["entrenamiento"]
@@ -130,7 +134,12 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
                 entrenamiento = pd.concat([ajuste, validacion], ignore_index=True)
                 test = ventana["test"]
                 modelo, optimizacion = _optimizar(
-                    nombre_modelo, modelo, entrenamiento, test, len(validacion)
+                    nombre_modelo,
+                    modelo,
+                    entrenamiento,
+                    test,
+                    len(validacion),
+                    historial_validacion,
                 )
                 resultados.append(
                     {
@@ -138,6 +147,8 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
                         "validacion": len(validacion),
                         "test": len(test),
                         "rmse": optimizacion["rmse_test"],
+                        "rmse_validacion_medio": optimizacion["rmse_validacion"],
+                        "parametros": optimizacion["mejores_hiperparametros"],
                     }
                 )
             optimizacion["incrementos"] = resultados
@@ -196,6 +207,7 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
         salida["mensaje"] = "Modelo optimizado, entrenado y evaluado."
     _ULTIMO_MODELO_GUI.update(
         {
+            "id": uuid4().hex,
             "modelo": modelo,
             "descripcion": (
                 f"Modelo {nombre_modelo} optimizado desde GUI"
@@ -208,11 +220,20 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
             },
         }
     )
+    salida["id_modelo"] = _ULTIMO_MODELO_GUI["id"]
     return salida
 
 
 DIRECTORIO_MODELOS_GUI = Path("data/modelos")
 _ULTIMO_MODELO_GUI: dict[str, Any] = {}
+
+
+def obtener_modelo_gui(identificador: str) -> ModeloDemanda:
+    if not identificador or identificador != _ULTIMO_MODELO_GUI.get("id"):
+        raise ValueError(
+            "El modelo activo ha cambiado. Vuelve a cargarlo o entrenarlo."
+        )
+    return _ULTIMO_MODELO_GUI["modelo"]
 
 
 def guardar_ultimo_modelo_gui(nombre_archivo: str) -> dict[str, Any]:
@@ -272,6 +293,7 @@ def cargar_modelo_gui(nombre_archivo: str) -> dict[str, Any]:
     metadatos = recuperado["metadatos"]
     _ULTIMO_MODELO_GUI.update(
         {
+            "id": uuid4().hex,
             "modelo": modelo,
             "descripcion": metadatos.get("descripcion", "Modelo cargado"),
             "paso_temporal": metadatos.get("paso_temporal", "1 paso"),
@@ -286,6 +308,7 @@ def cargar_modelo_gui(nombre_archivo: str) -> dict[str, Any]:
         if metadatos["metodo_predictivo"] == "RandomForestRegressor"
         else REGRESION_LINEAL,
         "entradas": len(modelo.retardos),
+        "id_modelo": _ULTIMO_MODELO_GUI["id"],
         "archivo": nombre_limpio,
         "metadatos": metadatos,
     }

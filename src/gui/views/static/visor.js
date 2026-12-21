@@ -17,6 +17,7 @@ const selectorModelo = document.querySelector("#select-modelo");
 const fechaEntrada = document.querySelector("#fecha-entrada");
 const demandaSalida = document.querySelector("#demanda-salida");
 let modeloDisponible;
+let idModelo;
 
 function actualizarOpciones() {
     const disponible = modeloDisponible === selectorModelo.value;
@@ -496,6 +497,7 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
                     ventanas: tamanos,
                     optimizar_hiperparametros: optimizarHiperparametros.checked,
                 } : {
+                    id_modelo: selectorModelo.value === modeloDisponible ? idModelo : undefined,
                     horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
                 }),
             }),
@@ -521,8 +523,12 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         document.querySelector("#titulo-resultado").textContent = evaluar ? "Evaluación del modelo" : "Resultados de previsión";
         const pasos = evaluar ? "observaciones de test" : "pasos previstos";
         detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} ${pasos}.`;
+        if (!evaluar && selectorModelo.value === modeloDisponible) {
+            detalleEjecucion.textContent = `Modelo activo · ${numero(datos.total_entrenamiento)} filas de historial · ${numero(datos.total_validacion)} pasos previstos.`;
+        }
         fichaModelo.hidden = !evaluar;
         if (evaluar) {
+            idModelo = datos.id_modelo;
             modeloDisponible = datos.modelo;
             actualizarOpciones();
             mostrarFicha(grafica.ficha);
@@ -579,7 +585,7 @@ function mostrarOptimizacion(datos) {
         ["Método", datos.metodo === "grid_search" ? "Grid Search con validación temporal" : datos.metodo],
         ["Combinaciones probadas", numero(datos.combinaciones)],
         ["Mejor configuración", parametros],
-        ["RMSE en validación", error("rmse_validacion")],
+        ["RMSE medio de validación", error("rmse_validacion")],
         [`RMSE en test (sin optimizar: ${error("rmse_test_sin_optimizar")})`, error("rmse_test")],
         ["MAE en test", error("mae_test")],
         ["Mejora del RMSE", `${mejora > 0 ? "−" : "+"}${formatoError.format(Math.abs(mejora))}`],
@@ -792,7 +798,7 @@ botonGuardarModelo.addEventListener("click", async () => {
         const respuesta = await fetch("/api/modelos/guardar", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ nombre_archivo: nombre }),
+            body: JSON.stringify({ nombre_archivo: nombre, id_modelo: idModelo }),
         });
         const datos = await respuesta.json();
         if (!respuesta.ok) estado.dataset.estado = "error";
@@ -821,6 +827,7 @@ botonCargarModelo?.addEventListener("click", async () => {
             estado.textContent = datos.mensaje || "No se pudo cargar el modelo.";
             return;
         }
+        idModelo = datos.id_modelo;
         modeloDisponible = selectorModelo.value = datos.nombre_modelo;
         entradas.value = datos.entradas;
         actualizarOpciones();
