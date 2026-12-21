@@ -115,6 +115,7 @@ def guardar_modelos(ruta: str | Path, artefacto: ArtefactoModelo) -> Path:
     if set(artefacto.fichas) != set(artefacto.modelos):
         raise ValueError("Cada modelo guardado necesita su ficha.")
     destino = Path(ruta)
+    destino.parent.mkdir(parents=True, exist_ok=True)
     contenido = {
         "version": VERSION,
         "fichas": artefacto.fichas,
