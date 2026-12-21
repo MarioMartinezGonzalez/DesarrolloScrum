@@ -146,6 +146,29 @@ def test_consola_no_interactiva_valida_las_opciones(tmp_path, monkeypatch, capsy
 
 
 @pytest.mark.integration
+@pytest.mark.parametrize("excepcion", [EOFError, KeyboardInterrupt])
+def test_cancela_la_prevision_interactiva(tmp_path, monkeypatch, capsys, excepcion):
+    csv = tmp_path / "demanda.csv"
+    csv.write_text(
+        "fecha;demanda\n"
+        + "".join(f"2025-01-{dia:02d};{dia * 20}\n" for dia in range(1, 10)),
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(sys, "argv", ["desarrolloscrum", "prevision", str(csv)])
+
+    def _cancelar(_):
+        raise excepcion
+
+    monkeypatch.setattr("builtins.input", _cancelar)
+
+    with pytest.raises(SystemExit) as salida:
+        main()
+
+    assert salida.value.code == 1
+    assert "cancelada" in capsys.readouterr().err
+
+
+@pytest.mark.integration
 def test_exige_entrenamiento_y_test_juntos(monkeypatch, capsys):
     monkeypatch.setattr(
         sys,

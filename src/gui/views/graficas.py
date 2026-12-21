@@ -185,7 +185,7 @@ def _histograma(valores: list[float]) -> list[dict]:
     desde, hasta = minimo / escala, maximo / escala
     cantidad = min(18, ceil(sqrt(len(valores))))
     paso = (hasta - desde) / cantidad
-    if not paso:
+    if not paso:  # pragma: no cover - con valores finitos nunca se anula
         return [{"inicio": minimo, "fin": maximo, "frecuencia": len(valores)}]
     frecuencias = [0] * cantidad
     for valor in valores:

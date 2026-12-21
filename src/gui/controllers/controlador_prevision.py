@@ -1,7 +1,7 @@
 """Flujo de carga, preprocesado, entrenamiento y evaluación de previsiones."""
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 import pandas as pd
@@ -9,6 +9,7 @@ import pandas as pd
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
 from data.serie_temporal import separar_ventanas
+from models.modelo_demanda import ModeloDemanda
 from models.prevision import entrenar_modelos, pronosticar
 from utils.metricas import calcular_metricas
 
@@ -68,6 +69,7 @@ class ResultadoPrevision:
     observadas: pd.Series
     predicciones: dict[str, pd.Series]
     metricas: dict[str, dict[str, dict[str, float]]]
+    modelos: dict[str, ModeloDemanda] = field(default_factory=dict)
 
 
 def formatear_metricas(resultado: ResultadoPrevision) -> str:
@@ -179,4 +181,5 @@ class ControladorPrevision:
             observadas=observadas,
             predicciones=predicciones,
             metricas=metricas,
+            modelos=modelos,
         )

@@ -1,7 +1,11 @@
 import pandas as pd
 import pytest
 
-from data.serie_temporal import preparar_serie_temporal
+from data.serie_temporal import (
+    crear_retardos,
+    preparar_serie_temporal,
+    separar_ventanas,
+)
 
 
 def _serie_de_ejemplo() -> pd.DataFrame:
@@ -55,3 +59,40 @@ def test_rechaza_fechas_duplicadas():
 
     with pytest.raises(ValueError, match="fechas duplicadas"):
         preparar_serie_temporal(datos)
+
+
+@pytest.mark.unit
+def test_crear_retardos_exige_una_demanda_numerica():
+    with pytest.raises(ValueError, match="columna demanda"):
+        crear_retardos(pd.DataFrame({"fecha": pd.date_range("2025-01-01", periods=4)}))
+    with pytest.raises(ValueError, match="demanda numérica"):
+        crear_retardos(pd.DataFrame({"demanda": ["10", "20", "30", "40"]}))
+
+
+@pytest.mark.unit
+def test_rechaza_columnas_tipos_o_nulos_invalidos():
+    serie = _serie_de_ejemplo()
+
+    with pytest.raises(ValueError, match="columnas fecha y demanda"):
+        preparar_serie_temporal(serie[["fecha"]])
+    with pytest.raises(ValueError, match="fechas convertidas"):
+        preparar_serie_temporal(serie.assign(fecha=serie["fecha"].astype("string")))
+    with pytest.raises(ValueError, match="sin valores nulos"):
+        preparar_serie_temporal(
+            serie.assign(demanda=[10.0, None, 30.0, 40.0, 50.0, 60.0, 70.0])
+        )
+
+
+@pytest.mark.unit
+def test_separar_ventanas_rechaza_series_cortas_o_ventanas_vacias():
+    datos = _serie_de_ejemplo()
+
+    with pytest.raises(ValueError, match="al menos dos fechas"):
+        separar_ventanas(
+            datos,
+            pd.DateOffset(days=1),
+            pd.DateOffset(days=1),
+            datos["fecha"].iloc[:1],
+        )
+    with pytest.raises(ValueError, match="duración positiva"):
+        separar_ventanas(datos, pd.DateOffset(days=1), pd.Timedelta(0), datos["fecha"])

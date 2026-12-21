@@ -7,7 +7,11 @@ from pathlib import Path
 from typing import TextIO
 
 import pandas as pd
-from sklearn.metrics import mean_absolute_error, root_mean_squared_error
+from sklearn.metrics import (
+    mean_absolute_error,
+    mean_absolute_percentage_error,
+    root_mean_squared_error,
+)
 
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
@@ -23,17 +27,30 @@ from models.prevision import (
 from models.prevision_estacional import (
     SEMANA,
     perfil_semanal,
+    pronosticar_con_perfil,
     pronosticar_estacional,
 )
 from utils.metricas import calcular_metricas
 
 
-def _metricas_ventana(reales: pd.Series, previstas: pd.Series) -> dict[str, float]:
+def metricas_ventana(
+    reales: pd.Series, previstas: pd.Series
+) -> dict[str, float | None]:
+    """Compara observaciones disponibles y calcula el MAPE sobre valores no nulos."""
     observadas = reales.notna() & previstas.notna()
+    no_cero = observadas & reales.ne(0)
     return {
         "MAE": float(mean_absolute_error(reales[observadas], previstas[observadas])),
         "RMSE": float(
             root_mean_squared_error(reales[observadas], previstas[observadas])
+        ),
+        "MAPE": (
+            float(
+                mean_absolute_percentage_error(reales[no_cero], previstas[no_cero])
+                * 100
+            )
+            if no_cero.any()
+            else None
         ),
     }
 
@@ -45,6 +62,7 @@ def comparar_demanda(
     metodo_nulos: str,
     proporcion_validacion: float,
     horizonte: pd.Timedelta | None = None,
+    modelo_activo: ModeloDemanda | None = None,
 ) -> dict[str, object]:
     """Compara la demanda real y programada con el pronóstico en la ventana final."""
     datos = leer_demanda_csv(fuente_csv, incluir_programada=True)
@@ -82,10 +100,15 @@ def comparar_demanda(
         pronosticar_estacional(
             historial, validacion.index, horizonte, nombre_modelo=nombre_modelo
         )
-        if horizonte is not None
+        if horizonte is not None and modelo_activo is None
         else None
     )
-    if prevista is None:
+    con_perfil = False
+    if modelo_activo is not None:
+        prevista, con_perfil = pronosticar_con_perfil(
+            modelo_activo, historial, validacion.index
+        )
+    elif prevista is None:
         modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
         prevista = pd.Series(
             pronosticar(modelos[nombre_modelo], historial, pasos=len(validacion)),
@@ -102,12 +125,13 @@ def comparar_demanda(
         "modelo": nombre_modelo,
         "total_entrenamiento": len(entrenamiento),
         "total_validacion": len(validacion),
-        "metricas": _metricas_ventana(validacion["demanda"], prevista),
+        "metricas": metricas_ventana(validacion["demanda"], prevista),
         "series_demanda": series,
     }
+    resultado["perfil_ajustado"] = con_perfil
     if referencia.notna().all():
         series["referencia_semanal"] = referencia.tolist()
-        resultado["metricas_referencia"] = _metricas_ventana(
+        resultado["metricas_referencia"] = metricas_ventana(
             validacion["demanda"], referencia
         )
     return resultado

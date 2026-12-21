@@ -68,6 +68,39 @@ def test_abre_la_serie_mensual_de_ree(cliente):
 
 
 @pytest.mark.integration
+def test_exige_un_archivo_con_extension_csv(cliente):
+    respuesta = cliente.post("/", data={})
+    otra = cliente.post("/", data={"archivo": (BytesIO(b"a;b\n1;2\n"), "serie.txt")})
+
+    assert respuesta.status_code == 400
+    assert "Selecciona un archivo CSV" in respuesta.get_data(as_text=True)
+    assert otra.status_code == 400
+
+
+@pytest.mark.integration
+def test_exige_que_el_archivo_este_en_utf8(cliente):
+    archivo = BytesIO(b"fecha;demanda\n2025-01-01;\xff\n")
+    respuesta = cliente.post("/", data={"archivo": (archivo, "demanda.csv")})
+
+    assert respuesta.status_code == 400
+    assert "UTF-8" in respuesta.get_data(as_text=True)
+
+
+@pytest.mark.integration
+def test_avisa_cuando_el_archivo_supera_el_limite():
+    aplicacion = crear_aplicacion()
+    aplicacion.config["MAX_CONTENT_LENGTH"] = 16
+    cliente = aplicacion.test_client()
+
+    respuesta = cliente.post(
+        "/", data={"archivo": (BytesIO(b"x" * 128), "demanda.csv")}
+    )
+
+    assert respuesta.status_code == 413
+    assert "8 MB" in respuesta.get_data(as_text=True)
+
+
+@pytest.mark.integration
 def test_indica_error_en_un_csv_mal_formado(cliente):
     archivo = BytesIO(b"fecha;demanda\n2025-01-01;50;60\n")
     respuesta = cliente.post("/", data={"archivo": (archivo, "demanda.csv")})
@@ -167,6 +200,14 @@ def test_compara_real_programada_y_prevision_en_toda_la_ventana(cliente, modelo)
             if real is not None
         )
     )
+    assert datos["metricas"]["MAPE"] == pytest.approx(
+        100
+        * mean(
+            abs(real - prevista) / real
+            for real, prevista in zip(series["real"], series["prevista"])
+            if real
+        )
+    )
 
     respuesta = cliente.post(
         "/api/predecir",
@@ -252,3 +293,174 @@ def test_rechaza_horizonte_fuera_de_rango(cliente):
     )
     assert respuesta.status_code == 400
     assert "siete días" in respuesta.get_json()["mensaje"]
+
+
+@pytest.mark.integration
+def test_evaluacion_navegable_con_ficha_y_mape(cliente):
+    inicio = datetime(2026, 1, 1)
+    filas = [
+        f"{inicio + timedelta(hours=i):%Y-%m-%d %H:%M},{1000 + i}" for i in range(40)
+    ]
+    csv = "\n".join(["Hora,Real", *filas])
+    vista = cliente.post("/", data={"archivo": (BytesIO(csv.encode()), "demanda.csv")})
+    assert vista.status_code == 200
+    assert b"data-entrenable" in vista.data
+    assert b'id="btn-entrenar"' in vista.data
+    assert b'id="ficha-modelo"' in vista.data
+    assert b"MAPE</th>" in vista.data
+
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={
+            "csv_contenido": csv,
+            "nombre_modelo": "Regresión lineal",
+            "evaluar_modelo": True,
+        },
+    )
+    assert respuesta.status_code == 200
+    resultado = respuesta.get_json()
+    grafica = resultado["grafica_modelo"]
+    assert grafica["series"][0]["tipo"] == "puntos"
+    assert grafica["series"][1]["tipo"] == "linea"
+    assert grafica["ficha"]["variable"] == "Demanda real"
+    assert resultado["metricas"]["MAPE"] == pytest.approx(0)
+
+
+@pytest.mark.integration
+def test_optimizacion_de_hiperparametros_desde_el_visor(cliente):
+    inicio = datetime(2026, 1, 1)
+    filas = [
+        f"{inicio + timedelta(hours=i):%Y-%m-%d %H:%M},{1000 + i}" for i in range(40)
+    ]
+    csv = "\n".join(["Hora,Real", *filas])
+    vista = cliente.post("/", data={"archivo": (BytesIO(csv.encode()), "demanda.csv")})
+    assert vista.status_code == 200
+    assert b'id="campo-optimizar"' in vista.data
+    assert b'id="panel-optimizacion"' in vista.data
+
+    peticion = {
+        "csv_contenido": csv,
+        "nombre_modelo": "Regresión lineal",
+        "evaluar_modelo": True,
+        "optimizar_hiperparametros": True,
+    }
+    respuesta = cliente.post("/api/predecir", json=peticion)
+    assert respuesta.status_code == 200
+    resultado = respuesta.get_json()
+    optimizacion = resultado["optimizacion"]
+    assert optimizacion["metodo"] == "grid_search"
+    assert optimizacion["tipo_modelo"] == "regresion_lineal"
+    assert optimizacion["combinaciones"] == 10
+    assert optimizacion["mejores_hiperparametros"]
+    assert optimizacion["rmse_test"] == pytest.approx(
+        resultado["metricas"]["RMSE"], abs=0.001
+    )
+    assert (
+        resultado["grafica_modelo"]["ficha"]["hiperparametros"]
+        == optimizacion["mejores_hiperparametros"]
+    )
+
+    sin_optimizar = cliente.post(
+        "/api/predecir", json={**peticion, "optimizar_hiperparametros": False}
+    ).get_json()
+    assert "optimizacion" not in sin_optimizar
+
+    desactivada = cliente.post(
+        "/api/predecir",
+        json={**peticion, "evaluar_modelo": False, "horizonte_horas": 24},
+    )
+    assert desactivada.status_code == 400
+    assert "Optimiza" in desactivada.get_json()["mensaje"]
+
+    invalida = cliente.post(
+        "/api/predecir", json={**peticion, "optimizar_hiperparametros": "sí"}
+    )
+    assert invalida.status_code == 400
+    assert "optimización" in invalida.get_json()["mensaje"]
+
+
+@pytest.mark.integration
+def test_evaluacion_devuelve_error_sin_historial(cliente):
+    respuesta = cliente.post(
+        "/api/predecir",
+        json={
+            "csv_contenido": "Hora,Real\n2026-01-01,10\n",
+            "nombre_modelo": "Regresión lineal",
+            "evaluar_modelo": True,
+        },
+    )
+    assert respuesta.status_code == 400
+    assert "suficientes" in respuesta.get_json()["mensaje"]
+
+
+@pytest.mark.integration
+def test_incrementos_configurables_del_visor(cliente):
+    inicio = datetime(2026, 1, 1)
+    filas = [f"{inicio + timedelta(hours=i)},{100 + i}" for i in range(32)]
+    peticion = {
+        "csv_contenido": "\n".join(["Hora,Real", *filas]),
+        "nombre_modelo": "Regresión lineal",
+        "evaluar_modelo": True,
+        "columnas": ["Hora", "Real"],
+        "entradas": 2,
+        "optimizar_hiperparametros": True,
+        "ventanas": {"inicial": 15, "validacion": 5, "test": 5},
+    }
+    datos = cliente.post("/api/predecir", json=peticion).get_json()
+    pasos = datos["optimizacion"]["incrementos"]
+    assert [paso["entrenamiento"] for paso in pasos] == [15, 20]
+    assert all(paso["test"] == paso["validacion"] == 5 for paso in pasos)
+    peticion["ventanas"]["inicial"] = 25
+    assert cliente.post("/api/predecir", json=peticion).status_code == 400
+
+
+@pytest.mark.integration
+def test_prevision_con_modelo_recuperado(cliente, tmp_path, monkeypatch):
+    from gui.controllers import entrenamiento_gui
+
+    monkeypatch.setattr(entrenamiento_gui, "DIRECTORIO_MODELOS_GUI", tmp_path)
+    monkeypatch.setattr(entrenamiento_gui, "_ULTIMO_MODELO_GUI", {})
+    muestra = RAIZ / "data/DatasetsCampusVirtual/Muestra_Prevision_Demanda.csv"
+    datos = {"csv_contenido": muestra.read_text(), "nombre_modelo": "Regresión lineal"}
+    inicial = cliente.post(
+        "/api/predecir", json={**datos, "evaluar_modelo": True}
+    ).get_json()
+    archivo = {"nombre_archivo": "prueba.joblib"}
+    assert cliente.post("/api/modelos/guardar", json=archivo).status_code == 200
+    cargado = cliente.post("/api/modelos/cargar", json=archivo).get_json()
+    modelo = entrenamiento_gui.obtener_modelo_gui(cargado["id_modelo"])
+    monkeypatch.setattr(modelo, "predecir_siguiente", lambda historial: 12345.0)
+    datos["horizonte_horas"] = 1
+    datos["id_modelo"] = cargado["id_modelo"]
+    resultado = cliente.post("/api/predecir", json=datos).get_json()
+    assert resultado["series_demanda"]["prevista"] == [12345.0] * 12
+    datos["id_modelo"] = inicial["id_modelo"]
+    assert cliente.post("/api/predecir", json=datos).status_code == 400
+
+
+@pytest.mark.integration
+def test_modelo_activo_sigue_el_ciclo_diario_sin_leer_el_futuro(cliente, monkeypatch):
+    from gui.controllers import entrenamiento_gui
+
+    monkeypatch.setattr(entrenamiento_gui, "_ULTIMO_MODELO_GUI", {})
+    inicio = datetime(2026, 1, 1)
+    filas = ["Hora,Real,Programada"]
+    for i in range(24 * 35):
+        valor = 200 if 8 <= i % 24 < 20 else 100
+        filas.append(f"{inicio + timedelta(hours=i)},{valor},120")
+    datos = {"csv_contenido": "\n".join(filas), "nombre_modelo": "Regresión lineal"}
+    inicial = cliente.post(
+        "/api/predecir", json={**datos, "evaluar_modelo": True}
+    ).get_json()
+    modelo = entrenamiento_gui.obtener_modelo_gui(inicial["id_modelo"])
+    monkeypatch.setattr(modelo, "predecir_siguiente", lambda historial: historial[-1])
+    datos.update(id_modelo=inicial["id_modelo"], horizonte_horas=24)
+    resultado = cliente.post("/api/predecir", json=datos).get_json()
+    assert resultado["perfil_ajustado"]
+    curva = resultado["series_demanda"]["prevista"]
+    assert curva[14] > 190 and curva[-1] < 110
+    for i in range(-24, 0):
+        filas[i] = filas[i].split(",")[0] + ",9999,8888"
+    datos["csv_contenido"] = "\n".join(filas)
+    segunda = cliente.post("/api/predecir", json=datos).get_json()
+    assert segunda["series_demanda"]["prevista"] == curva

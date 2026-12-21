@@ -4,6 +4,51 @@ const vistaPrevia = document.querySelector("#vista-previa");
 const estadoCarga = document.querySelector("#estado-carga");
 const panelPrevision = document.querySelector("#panel-prevision");
 const botonPredecir = document.querySelector("#btn-predecir");
+const botonEntrenar = document.querySelector("#btn-entrenar");
+const botonGuardarModelo = document.querySelector("#btn-guardar-modelo");
+const botonCargarModelo = document.querySelector("#btn-cargar-modelo");
+const fichaModelo = document.querySelector("#ficha-modelo");
+const panelOptimizacion = document.querySelector("#panel-optimizacion");
+const campoOptimizar = document.querySelector("#campo-optimizar");
+const optimizarHiperparametros = document.querySelector("#optimizar-hiperparametros");
+const ventanas = document.querySelector("#ventanas");
+const entradas = document.querySelector("#entradas");
+const selectorModelo = document.querySelector("#select-modelo");
+const fechaEntrada = document.querySelector("#fecha-entrada");
+const demandaSalida = document.querySelector("#demanda-salida");
+let modeloDisponible;
+let idModelo;
+
+const modos = panelPrevision.querySelectorAll("[data-modo]");
+function elegirModo(modo) {
+    for (const boton of modos) {
+        const activo = boton.dataset.modo === modo;
+        boton.setAttribute("aria-pressed", String(activo));
+        document.getElementById("modo-" + boton.dataset.modo).hidden = !activo;
+    }
+    document.querySelector("#opciones-comunes").hidden = modo === "archivos";
+}
+for (const boton of modos) {
+    boton.addEventListener("click", () => elegirModo(boton.dataset.modo));
+}
+
+function configurarColumna(selector, nombres) {
+    selector.replaceChildren(...nombres.map(nombre => new Option(nombre, nombre)));
+    selector.closest("label").hidden = nombres.length === 1;
+}
+
+function actualizarOpciones() {
+    const disponible = modeloDisponible === selectorModelo.value;
+    campoOptimizar.hidden = botonGuardarModelo.hidden = !disponible;
+    optimizarHiperparametros.disabled = !disponible;
+    if (!disponible) optimizarHiperparametros.checked = false;
+    ventanas.hidden = !optimizarHiperparametros.checked;
+    document.querySelector("#campo-test").hidden = !ventanas.hidden;
+}
+selectorModelo.addEventListener("change", actualizarOpciones);
+optimizarHiperparametros.addEventListener("change", actualizarOpciones);
+
+const porcentajeTest = document.querySelector("#porcentaje-test");
 const estado = document.querySelector("#mensaje-estado");
 const metricas = document.querySelector("#panel-metricas tbody");
 const enlaceResultados = document.querySelector("#enlace-resultados");
@@ -70,7 +115,26 @@ archivo.addEventListener("change", async () => {
         observadorGrafica?.disconnect();
         vistaPrevia.replaceChildren(...contenido.childNodes);
         conectarVistaPrevia();
-        panelPrevision.hidden = !respuesta.ok || !vistaPrevia.querySelector("[data-pronosticable]");
+        const pronosticable = Boolean(vistaPrevia.querySelector("[data-pronosticable]"));
+        const entrenable = Boolean(vistaPrevia.querySelector("[data-entrenable]"));
+        panelPrevision.hidden = !respuesta.ok || !(pronosticable || entrenable);
+        botonPredecir.hidden = !pronosticable;
+        modos[0].hidden = !pronosticable;
+        modos[1].hidden = !entrenable;
+        const actual = panelPrevision.querySelector('[aria-pressed="true"]');
+        if (actual.hidden) elegirModo(pronosticable ? "prevision" : "entrenar");
+        document.querySelector("#campo-horizonte").hidden = !pronosticable;
+        horizonte.disabled = !pronosticable;
+        botonEntrenar.hidden = !entrenable;
+        if (entrenable) {
+            const columnas = vistaPrevia.querySelector("[data-entrenable]").dataset;
+            configurarColumna(fechaEntrada, JSON.parse(columnas.fechas));
+            configurarColumna(demandaSalida, JSON.parse(columnas.demandas));
+        }
+        document.querySelector("#campo-test").hidden = !entrenable;
+        porcentajeTest.disabled = !entrenable;
+        actualizarOpciones();
+        botonCargarModelo.hidden = !entrenable;
     } catch (error) {
         if (error.name === "AbortError") return;
         const aviso = elemento("p", "aviso", "No se pudo cargar la vista previa.");
@@ -417,15 +481,31 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
     evento.preventDefault();
     const seleccionado = archivo.files[0];
     if (!seleccionado) return;
+    if (!document.querySelector("#modo-archivos").hidden) {
+        botonCargarModelo.click();
+        return;
+    }
+    const evaluar = !document.querySelector("#modo-entrenar").hidden;
+    if (!evaluar && !horizonte.reportValidity()) return;
+    if (evaluar && ventanas.hidden && !porcentajeTest.reportValidity()) return;
+    const tamanos = {};
+    if (evaluar && !ventanas.hidden) {
+        for (const campo of ventanas.querySelectorAll("input")) {
+            if (!campo.reportValidity()) return;
+            if (campo.value) tamanos[campo.name] = campo.valueAsNumber;
+        }
+    }
+    const boton = evaluar ? botonEntrenar : botonPredecir;
     const consulta = new AbortController();
     peticionPrevision = consulta;
-    botonPredecir.disabled = true;
-    botonPredecir.textContent = "Generando…";
+    botonPredecir.disabled = botonEntrenar.disabled = true;
+    boton.textContent = evaluar ? "Entrenando…" : "Generando…";
     resultado.hidden = true;
     enlaceResultados.hidden = true;
+    panelOptimizacion.hidden = true;
     metricas.replaceChildren();
     delete estado.dataset.estado;
-    estado.textContent = "Generando la previsión…";
+    estado.textContent = evaluar ? "Entrenando y evaluando el modelo…" : "Generando la previsión…";
 
     try {
         const respuesta = await fetch("/api/predecir", {
@@ -436,7 +516,17 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
                 csv_contenido: await seleccionado.text(),
                 metodo_nulos: document.querySelector("#select-nulos").value,
                 nombre_modelo: document.querySelector("#select-modelo").value,
-                horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
+                ...(evaluar ? {
+                    evaluar_modelo: true,
+                    proporcion_validacion: ventanas.hidden ? porcentajeTest.valueAsNumber / 100 : 0.2,
+                    columnas: [fechaEntrada.value, demandaSalida.value],
+                    entradas: Number(entradas.value),
+                    ventanas: tamanos,
+                    optimizar_hiperparametros: optimizarHiperparametros.checked,
+                } : {
+                    id_modelo: selectorModelo.value === modeloDisponible ? idModelo : undefined,
+                    horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
+                }),
             }),
         });
         const datos = await respuesta.json();
@@ -446,20 +536,44 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
             estado.textContent = datos.mensaje || "No se pudo generar la previsión.";
             return;
         }
-        const curvas = datos.series_demanda;
+        const grafica = datos.grafica_modelo;
+        const curvas = evaluar ? {
+            fechas: grafica.eje_x.valores,
+            real: grafica.series[0].valores,
+            prevista: grafica.series[1].valores,
+        } : datos.series_demanda;
         const tiempos = curvas.fechas.map((fecha) => Date.parse(`${fecha}Z`));
         datosDemanda = { ...curvas, tiempos };
         datosAgrupados.clear();
         const inicio = fechaCompleta.format(tiempos[0]);
         const fin = fechaCompleta.format(tiempos.at(-1));
-        detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} pasos previstos.`;
+        document.querySelector("#titulo-resultado").textContent = evaluar ? "Evaluación del modelo" : "Resultados de previsión";
+        const pasos = evaluar ? "observaciones de test" : "pasos previstos";
+        detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} ${pasos}.`;
+        if (!evaluar && selectorModelo.value === modeloDisponible) {
+            const origen = datos.perfil_ajustado ? "Modelo activo con ajuste semanal" : "Modelo activo";
+            detalleEjecucion.textContent = `${origen} · ${numero(datos.total_entrenamiento)} filas de historial · ${numero(datos.total_validacion)} pasos previstos.`;
+        }
+        fichaModelo.hidden = !evaluar;
+        if (evaluar) {
+            idModelo = datos.id_modelo;
+            modeloDisponible = datos.modelo;
+            actualizarOpciones();
+            mostrarFicha(grafica.ficha);
+        }
+        mostrarOptimizacion(datos.optimizacion);
+        resultado.querySelector('[data-color="programada"]').hidden = evaluar;
         mostrarMetricas(datos.modelo, datos.metricas);
         resultado.querySelector('[data-color="referencia_semanal"]').hidden = !datos.metricas_referencia;
         if (datos.metricas_referencia) mostrarMetricas("Referencia semanal", datos.metricas_referencia);
         resultado.hidden = false;
-        estado.textContent = "Previsión generada.";
+        estado.textContent = evaluar ? datos.mensaje : "Previsión generada.";
         enlaceResultados.hidden = false;
-        graficasDemanda.forEach(dibujarDemanda);
+        for (const figura of graficasDemanda) {
+            figura.hidden = evaluar && figura.dataset.serieDemanda === "programada";
+            figura.toggleAttribute("data-observaciones-en-puntos", evaluar);
+            if (!figura.hidden) dibujarDemanda(figura);
+        }
     } catch (error) {
         if (error.name !== "AbortError" && archivo.files[0] === seleccionado) {
             estado.dataset.estado = "error";
@@ -467,13 +581,62 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         }
     } finally {
         if (peticionPrevision === consulta) {
-            botonPredecir.disabled = false;
+            botonPredecir.disabled = botonEntrenar.disabled = false;
             botonPredecir.textContent = "Generar previsión";
+            botonEntrenar.textContent = "Entrenar y evaluar";
         }
     }
 });
 
-function mostrarMetricas(nombre, { MAE, RMSE }) {
+function mostrarFicha({ variable, paso_temporal, metodo, hiperparametros }) {
+    const parametros = Object.entries(hiperparametros).map(([clave, valor]) => `${clave} = ${valor}`).join(", ");
+    const campos = [["Variable observada", variable], ["Paso temporal", paso_temporal],
+        ["Método", metodo], ["Hiperparámetros", parametros]];
+    fichaModelo.querySelector("dl").replaceChildren(...campos.map(([titulo, valor]) => {
+        const grupo = elemento("div", "");
+        grupo.append(elemento("dt", "", titulo), elemento("dd", "", valor));
+        return grupo;
+    }));
+}
+
+function mostrarOptimizacion(datos) {
+    if (!datos) {
+        panelOptimizacion.hidden = true;
+        return;
+    }
+    const error = (clave) => formatoError.format(datos[clave]);
+    const parametros = Object.entries(datos.mejores_hiperparametros)
+        .map(([clave, valor]) => `${clave} = ${valor === null ? "sin límite" : valor}`)
+        .join(", ");
+    const mejora = datos.mejora_rmse;
+    const campos = [
+        ["Método", datos.metodo === "grid_search" ? "Grid Search con validación temporal" : datos.metodo],
+        ["Combinaciones probadas", numero(datos.combinaciones)],
+        ["Mejor configuración", parametros],
+        ["RMSE medio de validación", error("rmse_validacion")],
+        [`RMSE en test (sin optimizar: ${error("rmse_test_sin_optimizar")})`, error("rmse_test")],
+        ["MAE en test", error("mae_test")],
+        ["Mejora del RMSE", `${mejora > 0 ? "−" : "+"}${formatoError.format(Math.abs(mejora))}`],
+    ];
+    if (datos.incrementos) {
+        campos.unshift(["RMSE medio de test", formatoError.format(datos.rmse_medio)]);
+        campos.unshift(["Separación completada", datos.incrementos.length + " incrementos"]);
+        datos.incrementos.forEach((tramo, indice) => {
+            campos.push(["Incremento " + (indice + 1),
+                tramo.entrenamiento + " entrenamiento · " + tramo.validacion + " validación · " +
+                tramo.test + " test · RMSE " + formatoError.format(tramo.rmse)]);
+        });
+    }
+    panelOptimizacion.querySelector("dl").replaceChildren(...campos.map(([titulo, valor]) => {
+        const grupo = elemento("div", "");
+        grupo.append(elemento("dt", "", titulo), elemento("dd", "", valor));
+        return grupo;
+    }));
+    panelOptimizacion.querySelector(".nota-demanda").textContent = datos.justificacion;
+    panelOptimizacion.hidden = false;
+}
+
+function mostrarMetricas(nombre, { MAE, RMSE, MAPE }) {
     const fila = document.createElement("tr");
     const etiqueta = elemento("th", "", nombre);
     etiqueta.scope = "row";
@@ -481,7 +644,12 @@ function mostrarMetricas(nombre, { MAE, RMSE }) {
         etiqueta,
         elemento("td", "numerica", formatoError.format(MAE)),
         elemento("td", "numerica", formatoError.format(RMSE)),
+        elemento("td", "numerica", MAPE == null ? "No disponible" : `${formatoError.format(MAPE)} %`),
     );
+    const cabeceras = metricas.closest("table").tHead.rows[0].cells;
+    for (const celda of fila.querySelectorAll("td")) {
+        celda.dataset.metrica = cabeceras[celda.cellIndex].textContent;
+    }
     metricas.appendChild(fila);
 }
 
@@ -530,6 +698,7 @@ function agruparDemanda(granularidad) {
 }
 
 function dibujarDemanda(grafica) {
+    if (grafica.hidden) return;
     const serie = grafica.dataset.serieDemanda;
     const nombres = serie === "comparativa"
         ? Object.keys(serieDemanda).filter((nombre) => nombre in datosDemanda)
@@ -585,6 +754,12 @@ function dibujarDemanda(grafica) {
     for (const nombre of nombres) {
         const valores = datos[nombre];
         const color = estilo.getPropertyValue(serieDemanda[nombre]).trim();
+        if (nombre === "real" && grafica.hasAttribute("data-observaciones-en-puntos")) {
+            valores.forEach((valor, i) => {
+                if (valor !== null) circulo(ctx, x(tiempos[i]), y(valor), 2, color);
+            });
+            continue;
+        }
         ctx.strokeStyle = color;
         ctx.lineWidth = 1.65;
         ctx.setLineDash({ prevista: [5, 3], referencia_semanal: [2, 4] }[nombre] ?? []);
@@ -620,3 +795,95 @@ function dibujarDemanda(grafica) {
         ? `${cantidadFormateada} paso${plural} del CSV`
         : `Media por ${granularidad === "dia" ? "día" : granularidad} (${cantidadFormateada} intervalo${plural})`;
 }
+
+const archivoModelo = document.querySelector("#nombre-archivo");
+const listaModelos = document.querySelector("#archivos-modelo");
+
+async function actualizarArchivos() {
+    try {
+        const respuesta = await fetch("/api/modelos");
+        const datos = await respuesta.json();
+        listaModelos.replaceChildren(...datos.modelos.map(nombre => new Option(nombre, nombre)));
+    } catch {
+        estado.textContent = "No se pudo consultar la lista de modelos.";
+    }
+}
+
+archivoModelo.addEventListener("focus", actualizarArchivos);
+
+function leerNombreModelo() {
+    const nombre = archivoModelo.value.trim();
+    if (!nombre) {
+        estado.textContent = "Escribe o selecciona un nombre de archivo.";
+        archivoModelo.focus();
+        return "";
+    }
+    return nombre.endsWith(".joblib") ? nombre : nombre + ".joblib";
+}
+
+botonGuardarModelo.addEventListener("click", async () => {
+    const nombre = leerNombreModelo();
+    if (!nombre) return;
+    delete estado.dataset.estado;
+    estado.textContent = "Guardando modelo…";
+    try {
+        const respuesta = await fetch("/api/modelos/guardar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nombre_archivo: nombre, id_modelo: idModelo }),
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) estado.dataset.estado = "error";
+        estado.textContent = datos.mensaje || "No se pudo guardar el modelo.";
+    } catch {
+        estado.dataset.estado = "error";
+        estado.textContent = "Error de conexión al guardar el modelo.";
+    }
+});
+
+botonCargarModelo?.addEventListener("click", async () => {
+    try {
+        const nombre = leerNombreModelo();
+        if (!nombre) return;
+
+        delete estado.dataset.estado;
+        estado.textContent = "Cargando modelo…";
+        const respuesta = await fetch("/api/modelos/cargar", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ nombre_archivo: nombre }),
+        });
+        const datos = await respuesta.json();
+        if (!respuesta.ok) {
+            estado.dataset.estado = "error";
+            estado.textContent = datos.mensaje || "No se pudo cargar el modelo.";
+            return;
+        }
+        idModelo = datos.id_modelo;
+        modeloDisponible = selectorModelo.value = datos.nombre_modelo;
+        entradas.value = datos.entradas;
+        actualizarOpciones();
+        panelOptimizacion.hidden = true;
+        document.querySelector("#titulo-resultado").textContent = "Modelo recuperado";
+        detalleEjecucion.textContent = datos.archivo;
+        resultado.querySelectorAll("figure").forEach(figura => figura.hidden = true);
+        const meta = datos.metadatos;
+        fichaModelo.hidden = false;
+        mostrarFicha({
+            variable: meta.variable_observada,
+            paso_temporal: meta.paso_temporal,
+            metodo: datos.nombre_modelo,
+            hiperparametros: meta.hiperparametros || {},
+        });
+        if (meta.metricas) {
+            metricas.replaceChildren();
+            mostrarMetricas(datos.nombre_modelo, meta.metricas);
+        }
+        resultado.hidden = false;
+        enlaceResultados.hidden = false;
+        estado.textContent = datos.mensaje;
+    } catch {
+        estado.dataset.estado = "error";
+        estado.textContent = "Error de conexión al cargar el modelo.";
+    }
+});

@@ -5,6 +5,7 @@ import pandas as pd
 from sklearn.ensemble import RandomForestRegressor
 from sklearn.linear_model import LinearRegression
 
+from models.modelo_demanda import ModeloDemanda
 from models.prevision import RANDOM_FOREST, REGRESION_LINEAL
 
 SEMANA = pd.Timedelta(days=7)
@@ -82,3 +83,37 @@ def pronosticar_estacional(
     modelo = _REGRESORES[nombre_modelo]()
     modelo.fit(ejemplos.loc[utilizables], objetivo.loc[utilizables])
     return (variables["perfil_semanal"] + modelo.predict(variables)).clip(lower=0)
+
+
+def pronosticar_con_perfil(
+    modelo: ModeloDemanda, historial: pd.Series, fechas: pd.DatetimeIndex
+) -> tuple[pd.Series, bool]:
+    """Combina el modelo a un paso con perfiles semanales ajustados al nivel actual."""
+    recientes = historial.loc[historial.index > historial.index[-1] - VENTANA_RECIENTE]
+    perfiles = []
+    for semana in range(1, 5):
+        desfase = semana * SEMANA
+        anteriores = historial.reindex(recientes.index - desfase)
+        anteriores.index = recientes.index
+        ajuste = (recientes - anteriores).median()
+        if pd.notna(ajuste):
+            perfil = historial.reindex(fechas - desfase)
+            perfil.index = fechas
+            perfiles.append(perfil + ajuste)
+
+    guia = pd.Series(index=fechas, dtype=float)
+    if perfiles:
+        guia = pd.concat(perfiles, axis=1).median(axis=1)
+
+    valores = historial.tail(max(modelo.retardos)).tolist()
+    predicciones = []
+    for fecha, nivel in guia.items():
+        prediccion = modelo.predecir_siguiente(valores)
+        if pd.notna(nivel):
+            # Al alejarse del último dato real se acumula el error recursivo.
+            horas = (fecha - historial.index[-1]) / pd.Timedelta(hours=1)
+            peso = min(0.5, horas / 2)
+            prediccion += peso * (nivel - prediccion)
+        predicciones.append(prediccion)
+        valores.append(prediccion)
+    return pd.Series(predicciones, index=fechas), bool(guia.notna().any())

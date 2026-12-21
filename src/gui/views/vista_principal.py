@@ -1,3 +1,4 @@
+import csv
 from io import StringIO
 from math import isfinite
 from pathlib import Path
@@ -15,6 +16,10 @@ from data.carga_csv import (
 from gui.controllers.controlador_prediccion import (
     ControladorPrediccion,
     comparar_demanda,
+)
+from gui.controllers.entrenamiento_gui import (
+    ejecutar_entrenamiento_y_evaluacion_gui,
+    obtener_modelo_gui,
 )
 from models.prevision import MODELOS_DEMANDA
 from models.prevision_estacional import SEMANA
@@ -79,10 +84,21 @@ def crear_aplicacion() -> Flask:
         metodo = peticion.get("metodo_nulos", "eliminar")
         nombre_modelo = peticion.get("nombre_modelo")
         horas = peticion.get("horizonte_horas")
+        evaluar_modelo = peticion.get("evaluar_modelo") is True
+        optimizar = peticion.get("optimizar_hiperparametros", False)
         if not isinstance(contenido, str) or not contenido.strip():
             return jsonify(exito=False, mensaje="Selecciona un archivo CSV."), 400
         if metodo not in ("eliminar", "constante"):
             return jsonify(exito=False, mensaje="Método de preprocesado inválido."), 400
+        if type(optimizar) is not bool:
+            return jsonify(
+                exito=False, mensaje="La opción de optimización no es válida."
+            ), 400
+        if optimizar and not evaluar_modelo:
+            return jsonify(
+                exito=False,
+                mensaje="Optimiza los hiperparámetros al entrenar y evaluar el modelo.",
+            ), 400
         horizonte = None
         if horas is not None:
             if type(horas) is not int or not 1 <= horas <= SEMANA / pd.Timedelta(
@@ -103,7 +119,7 @@ def crear_aplicacion() -> Flask:
             ), 400
 
         flujo = StringIO(contenido.removeprefix("\ufeff"), newline="")
-        if nombre_modelo is not None or horizonte is not None:
+        if evaluar_modelo or nombre_modelo is not None or horizonte is not None:
             if (
                 not isinstance(nombre_modelo, str)
                 or nombre_modelo not in MODELOS_DEMANDA
@@ -112,6 +128,20 @@ def crear_aplicacion() -> Flask:
                     exito=False, mensaje="Elige un modelo de previsión válido."
                 ), 400
             try:
+                if evaluar_modelo:
+                    if "columnas" in peticion:
+                        flujo = _seleccionar_columnas(flujo, peticion["columnas"])
+                    return jsonify(
+                        ejecutar_entrenamiento_y_evaluacion_gui(
+                            flujo,
+                            nombre_modelo=nombre_modelo,
+                            metodo_nulos=metodo,
+                            proporcion_test=proporcion,
+                            optimizar=optimizar,
+                            ventanas=peticion.get("ventanas"),
+                            entradas=peticion.get("entradas", 3),
+                        )
+                    )
                 return jsonify(
                     comparar_demanda(
                         flujo,
@@ -119,6 +149,9 @@ def crear_aplicacion() -> Flask:
                         metodo_nulos=metodo,
                         proporcion_validacion=proporcion,
                         horizonte=horizonte,
+                        modelo_activo=obtener_modelo_gui(peticion["id_modelo"])
+                        if "id_modelo" in peticion
+                        else None,
                     )
                 )
             except ValueError as error:
@@ -132,7 +165,58 @@ def crear_aplicacion() -> Flask:
         )
         return jsonify(resultado), 200 if resultado["exito"] else 400
 
+    @app.get("/api/modelos")
+    def api_listar_modelos():
+        from gui.controllers.entrenamiento_gui import listar_modelos_guardados_gui
+
+        return jsonify(exito=True, modelos=listar_modelos_guardados_gui())
+
+    @app.post("/api/modelos/guardar")
+    def api_guardar_modelo():
+        from gui.controllers.entrenamiento_gui import guardar_ultimo_modelo_gui
+
+        peticion = request.get_json(silent=True) or {}
+        nombre = str(peticion.get("nombre_archivo", "")).strip()
+        if "id_modelo" in peticion:
+            try:
+                obtener_modelo_gui(peticion["id_modelo"])
+            except ValueError as error:
+                return jsonify(exito=False, mensaje=str(error)), 400
+        resultado = guardar_ultimo_modelo_gui(nombre)
+        return jsonify(resultado), 200 if resultado["exito"] else 400
+
+    @app.post("/api/modelos/cargar")
+    def api_cargar_modelo():
+        from gui.controllers.entrenamiento_gui import cargar_modelo_gui
+
+        peticion = request.get_json(silent=True) or {}
+        nombre = str(peticion.get("nombre_archivo", "")).strip()
+        resultado = cargar_modelo_gui(nombre)
+        return jsonify(resultado), 200 if resultado["exito"] else 400
+
     return app
+
+
+def _seleccionar_columnas(flujo: StringIO, columnas: list[str]) -> StringIO:
+    cabecera, filas, _ = leer_tabla_csv(flujo)
+    if (
+        not isinstance(columnas, list)
+        or len(columnas) != 2
+        or any(not isinstance(c, str) or cabecera.count(c) != 1 for c in columnas)
+    ):
+        raise ValueError("Selecciona una fecha y una demanda real válidas.")
+    fecha, demanda = columnas
+    if fecha.casefold() not in COLUMNAS_FECHA | {
+        "hora"
+    } or demanda.casefold() not in COLUMNAS_DEMANDA | {"real"}:
+        raise ValueError("Selecciona la fecha y la demanda real.")
+    i, j = cabecera.index(fecha), cabecera.index(demanda)
+    salida = StringIO()
+    escritor = csv.writer(salida)
+    escritor.writerow(["fecha", "demanda"])
+    escritor.writerows((fila[i], fila[j]) for fila in filas)
+    salida.seek(0)
+    return salida
 
 
 def _resumir_csv(nombre: str, texto: str) -> dict:
@@ -140,6 +224,7 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
     cabecera, filas, metadatos = leer_tabla_csv(flujo)
     nombres = {campo.casefold() for campo in cabecera}
     formato_demanda = bool(nombres & COLUMNAS_FECHA and nombres & COLUMNAS_DEMANDA)
+    entrenable = formato_demanda or {"hora", "real"}.issubset(nombres)
     programada = bool(nombres & COLUMNAS_PROGRAMADA)
     unidad = metadatos.get("magnitud") or metadatos.get("magnitudes", "")
     periodo = ""
@@ -170,8 +255,12 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
         "columnas_numericas": columnas_numericas,
         "filas": filas[:FILAS_VISTA_PREVIA],
         "grafica": grafica,
-        "pronosticable": programada
-        and (formato_demanda or {"hora", "real"}.issubset(nombres)),
+        "entrenable": entrenable,
+        "fechas": [c for c in cabecera if c.casefold() in COLUMNAS_FECHA | {"hora"}],
+        "demandas": [
+            c for c in cabecera if c.casefold() in COLUMNAS_DEMANDA | {"real"}
+        ],
+        "pronosticable": programada and entrenable,
     }
 
 

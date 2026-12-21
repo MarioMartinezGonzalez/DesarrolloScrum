@@ -1,9 +1,10 @@
+from io import StringIO
 from pathlib import Path
 
 import pandas as pd
 import pytest
 
-from data.carga_csv import cargar_csv
+from data.carga_csv import cargar_csv, leer_tabla_csv
 from data.serie_temporal import preparar_serie_temporal
 
 
@@ -101,3 +102,41 @@ def test_rechaza_csv_sin_datos_utilizables(tmp_path, contenido, mensaje):
 
     with pytest.raises(ValueError, match=mensaje):
         cargar_csv(ruta)
+
+
+@pytest.mark.integration
+def test_rechaza_un_limite_de_demanda_invalido(tmp_path):
+    ruta = tmp_path / "demanda.csv"
+    ruta.write_text("fecha;demanda\n2025-01-01;10\n", encoding="utf-8")
+
+    for limite in (float("inf"), -1.0):
+        with pytest.raises(ValueError, match="finita y no negativa"):
+            cargar_csv(ruta, demanda_maxima=limite)
+
+
+@pytest.mark.integration
+def test_rechaza_ficheros_que_no_son_utf8(tmp_path):
+    ruta = tmp_path / "demanda.csv"
+    ruta.write_bytes(b"fecha;demanda\n2025-01-01;\xff\xfe\n")
+
+    with pytest.raises(ValueError, match="UTF-8"):
+        cargar_csv(ruta)
+
+
+@pytest.mark.integration
+def test_rechaza_cabeceras_con_comillas_sin_cerrar(tmp_path):
+    ruta = tmp_path / "demanda.csv"
+    ruta.write_text('"fecha;demanda\n2025-01-01;10\n', encoding="utf-8")
+
+    with pytest.raises(ValueError, match="columnas obligatorias"):
+        cargar_csv(ruta)
+
+
+@pytest.mark.integration
+def test_leer_tabla_rechaza_csv_mal_formado_vacio_o_sin_datos():
+    with pytest.raises(ValueError, match="tabla CSV válida"):
+        leer_tabla_csv(StringIO('fecha;demanda\n2025-01-01;"10\n'))
+    with pytest.raises(ValueError, match="cabecera y al menos una fila"):
+        leer_tabla_csv(StringIO("fecha;demanda\n"))
+    with pytest.raises(ValueError, match="CSV está vacío"):
+        leer_tabla_csv(StringIO("\n\n"))

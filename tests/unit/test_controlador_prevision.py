@@ -90,6 +90,56 @@ def test_rechaza_extensiones_y_duraciones_invalidas(tmp_path):
 
 
 @pytest.mark.unit
+def test_rechaza_csv_vacios_o_con_fechas_repetidas(tmp_path):
+    vacio = tmp_path / "vacio.csv"
+    vacio.write_text("fecha;demanda\n", encoding="utf-8")
+    with pytest.raises(ValueError, match="observaciones"):
+        ControladorPrevision().cargar(vacio)
+
+    repetido = tmp_path / "repetido.csv"
+    repetido.write_text(
+        "fecha;demanda\n2025-01-01;10\n2025-01-01;20\n", encoding="utf-8"
+    )
+    with pytest.raises(ValueError, match="duplicadas"):
+        ControladorPrevision().cargar(repetido)
+
+
+@pytest.mark.unit
+def test_ejecutar_preprocesa_por_defecto_si_falta(tmp_path):
+    ruta = tmp_path / "demanda.csv"
+    _escribir_csv(ruta, dias=400, nulo_en=5)
+
+    controlador = ControladorPrevision()
+    controlador.cargar(ruta)
+    resultado = controlador.ejecutar(
+        interpretar_duracion("5 meses"), interpretar_duracion("1 mes")
+    )
+
+    assert resultado.entrenamiento["demanda"].notna().all()
+    assert len(resultado.test) > 0
+
+
+@pytest.mark.unit
+def test_rechaza_una_ventana_de_test_sin_demanda_observada(tmp_path):
+    fechas = pd.date_range("2025-01-01", periods=200, freq="D")
+    lineas = ["fecha;demanda"]
+    for indice, fecha in enumerate(fechas):
+        demanda = "" if indice >= 190 else f"{100 + indice * 0.1:.1f}"
+        lineas.append(f"{fecha:%Y-%m-%d};{demanda}")
+    ruta = tmp_path / "demanda.csv"
+    ruta.write_text("\n".join(lineas) + "\n", encoding="utf-8")
+
+    controlador = ControladorPrevision()
+    controlador.cargar(ruta)
+    controlador.preprocesar("constante", constante=0.0)
+
+    with pytest.raises(ValueError, match="demanda observada"):
+        controlador.ejecutar(
+            interpretar_duracion("5 meses"), interpretar_duracion("10 días")
+        )
+
+
+@pytest.mark.unit
 def test_interpreta_duraciones_y_ventanas():
     assert interpretar_duracion("12 meses") == pd.DateOffset(months=12)
     assert interpretar_duracion("24 horas") == pd.DateOffset(hours=24)
