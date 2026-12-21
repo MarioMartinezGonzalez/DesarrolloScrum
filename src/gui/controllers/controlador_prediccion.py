@@ -27,6 +27,7 @@ from models.prevision import (
 from models.prevision_estacional import (
     SEMANA,
     perfil_semanal,
+    pronosticar_con_perfil,
     pronosticar_estacional,
 )
 from utils.metricas import calcular_metricas
@@ -102,10 +103,10 @@ def comparar_demanda(
         if horizonte is not None and modelo_activo is None
         else None
     )
+    con_perfil = False
     if modelo_activo is not None:
-        prevista = pd.Series(
-            pronosticar(modelo_activo, historial, pasos=len(validacion)),
-            index=validacion.index,
+        prevista, con_perfil = pronosticar_con_perfil(
+            modelo_activo, historial, validacion.index
         )
     elif prevista is None:
         modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
@@ -127,6 +128,7 @@ def comparar_demanda(
         "metricas": metricas_ventana(validacion["demanda"], prevista),
         "series_demanda": series,
     }
+    resultado["perfil_ajustado"] = con_perfil
     if referencia.notna().all():
         series["referencia_semanal"] = referencia.tolist()
         resultado["metricas_referencia"] = metricas_ventana(

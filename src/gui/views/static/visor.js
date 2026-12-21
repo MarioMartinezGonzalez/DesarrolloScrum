@@ -19,6 +19,24 @@ const demandaSalida = document.querySelector("#demanda-salida");
 let modeloDisponible;
 let idModelo;
 
+const modos = panelPrevision.querySelectorAll("[data-modo]");
+function elegirModo(modo) {
+    for (const boton of modos) {
+        const activo = boton.dataset.modo === modo;
+        boton.setAttribute("aria-pressed", String(activo));
+        document.getElementById("modo-" + boton.dataset.modo).hidden = !activo;
+    }
+    document.querySelector("#opciones-comunes").hidden = modo === "archivos";
+}
+for (const boton of modos) {
+    boton.addEventListener("click", () => elegirModo(boton.dataset.modo));
+}
+
+function configurarColumna(selector, nombres) {
+    selector.replaceChildren(...nombres.map(nombre => new Option(nombre, nombre)));
+    selector.closest("label").hidden = nombres.length === 1;
+}
+
 function actualizarOpciones() {
     const disponible = modeloDisponible === selectorModelo.value;
     campoOptimizar.hidden = botonGuardarModelo.hidden = !disponible;
@@ -101,13 +119,17 @@ archivo.addEventListener("change", async () => {
         const entrenable = Boolean(vistaPrevia.querySelector("[data-entrenable]"));
         panelPrevision.hidden = !respuesta.ok || !(pronosticable || entrenable);
         botonPredecir.hidden = !pronosticable;
+        modos[0].hidden = !pronosticable;
+        modos[1].hidden = !entrenable;
+        const actual = panelPrevision.querySelector('[aria-pressed="true"]');
+        if (actual.hidden) elegirModo(pronosticable ? "prevision" : "entrenar");
         document.querySelector("#campo-horizonte").hidden = !pronosticable;
         horizonte.disabled = !pronosticable;
         botonEntrenar.hidden = !entrenable;
         if (entrenable) {
             const columnas = vistaPrevia.querySelector("[data-entrenable]").dataset;
-            fechaEntrada.replaceChildren(...JSON.parse(columnas.fechas).map(c => new Option(c, c)));
-            demandaSalida.replaceChildren(...JSON.parse(columnas.demandas).map(c => new Option(c, c)));
+            configurarColumna(fechaEntrada, JSON.parse(columnas.fechas));
+            configurarColumna(demandaSalida, JSON.parse(columnas.demandas));
         }
         document.querySelector("#campo-test").hidden = !entrenable;
         porcentajeTest.disabled = !entrenable;
@@ -459,7 +481,12 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
     evento.preventDefault();
     const seleccionado = archivo.files[0];
     if (!seleccionado) return;
-    const evaluar = evento.submitter === botonEntrenar || botonPredecir.hidden;
+    if (!document.querySelector("#modo-archivos").hidden) {
+        botonCargarModelo.click();
+        return;
+    }
+    const evaluar = !document.querySelector("#modo-entrenar").hidden;
+    if (!evaluar && !horizonte.reportValidity()) return;
     if (evaluar && ventanas.hidden && !porcentajeTest.reportValidity()) return;
     const tamanos = {};
     if (evaluar && !ventanas.hidden) {
@@ -524,7 +551,8 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         const pasos = evaluar ? "observaciones de test" : "pasos previstos";
         detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} ${pasos}.`;
         if (!evaluar && selectorModelo.value === modeloDisponible) {
-            detalleEjecucion.textContent = `Modelo activo · ${numero(datos.total_entrenamiento)} filas de historial · ${numero(datos.total_validacion)} pasos previstos.`;
+            const origen = datos.perfil_ajustado ? "Modelo activo con ajuste semanal" : "Modelo activo";
+            detalleEjecucion.textContent = `${origen} · ${numero(datos.total_entrenamiento)} filas de historial · ${numero(datos.total_validacion)} pasos previstos.`;
         }
         fichaModelo.hidden = !evaluar;
         if (evaluar) {
@@ -618,6 +646,10 @@ function mostrarMetricas(nombre, { MAE, RMSE, MAPE }) {
         elemento("td", "numerica", formatoError.format(RMSE)),
         elemento("td", "numerica", MAPE == null ? "No disponible" : `${formatoError.format(MAPE)} %`),
     );
+    const cabeceras = metricas.closest("table").tHead.rows[0].cells;
+    for (const celda of fila.querySelectorAll("td")) {
+        celda.dataset.metrica = cabeceras[celda.cellIndex].textContent;
+    }
     metricas.appendChild(fila);
 }
 

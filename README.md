@@ -90,17 +90,17 @@ Esta sección resume el recorrido completo para operar con la aplicación, tanto
    - Pulsa **Abrir CSV** y selecciona un fichero de demanda (por ejemplo, `data/DatasetsCampusVirtual/Muestra_Prevision_Demanda.csv` o `Dataset_Prevision_Demanda.csv`).
    - Revisa la tabla de previsualización y las gráficas iniciales. Con el selector **Gráfica** puedes cambiar entre serie temporal, histograma o diagrama de caja.
 2. **Preprocesado y previsión de demanda:**
-   - En el panel **Previsión de demanda**, selecciona el modelo (**Regresión lineal** o **Random Forest**) y el horizonte de predicción (hasta 7 días).
+   - En **Previsión de demanda**, abre **Previsión** y selecciona el modelo (**Regresión lineal** o **Random Forest**) y el horizonte de predicción (hasta 7 días).
    - El visor gestiona los datos ausentes respetando el orden cronológico y muestra las curvas de demanda real, programada y prevista, junto con sus métricas (`MAE`, `RMSE` y `MAPE`).
 3. **Entrenamiento, evaluación y optimización:**
-   - Selecciona la fecha y la columna de demanda real. En los CSV del campus corresponden a **Hora** y **Real**. Elige cuántos valores anteriores usar y el porcentaje final de test. Pulsa **Entrenar y evaluar** y abre **Ficha del modelo** para ver el método, el paso temporal y los parámetros.
+   - En **Entrenar**, el visor identifica automáticamente **Hora** y **Real** en los CSV del campus. Si hay varias columnas válidas, elige cuál usar para la fecha o la demanda real. Elige cuántos valores anteriores usar y el porcentaje final de test. Pulsa **Entrenar y evaluar** y abre **Ficha del modelo** para ver el método, el paso temporal y los parámetros.
    - Con un modelo entrenado o recuperado, abre el CSV actualizado y marca **Optimizar hiperparámetros**. Introduce en filas el entrenamiento inicial, la validación, el test y el incremento. Con los campos vacíos el visor genera dos incrementos para los datos del campus. Si faltan filas, reduce las ventanas y vuelve a ejecutar **Entrenar y evaluar**.
    - En **Resultados de la optimización** consulta el tamaño de cada conjunto, el RMSE por incremento y su media. La ficha y las curvas corresponden al último incremento. En cada incremento, la búsqueda selecciona la combinación con menor RMSE medio en las validaciones disponibles hasta ese momento y vuelve a ajustar con entrenamiento y validación antes de medir el error en test.
 4. **Guardar y cargar modelos optimizados**
-   - Escribe un nombre nuevo en **Archivo de modelo**, por ejemplo `demanda.joblib`, y pulsa **Guardar modelo**. Conserva el archivo y su huella `.sha256` en `data/modelos/`.
-   - Para recuperarlo, abre un CSV de demanda, selecciona el archivo en ese mismo campo y pulsa **Cargar modelo**. Comprueba las métricas y la ficha antes de optimizar de nuevo. Utiliza solo archivos de confianza.
+   - En **Archivos**, escribe un nombre nuevo en **Archivo de modelo**, por ejemplo `demanda.joblib`, y pulsa **Guardar modelo**. Conserva el archivo y su huella `.sha256` en `data/modelos/`.
+   - Para recuperarlo, abre un CSV de demanda, entra en **Archivos**, selecciona el archivo en ese mismo campo y pulsa **Cargar modelo**. Comprueba las métricas y la ficha antes de optimizar de nuevo. Utiliza solo archivos de confianza.
 
-Al pulsar **Generar previsión** con el mismo método seleccionado, el visor utiliza el modelo activo. El resumen indica las filas de historial y los pasos previstos. Para evaluar con datos independientes, carga un CSV cuya ventana de previsión sea posterior al periodo usado para ajustar el modelo.
+Al volver a **Previsión** y pulsar **Generar previsión** con el mismo método seleccionado, el visor utiliza el modelo activo. Cuando hay historial suficiente, el visor muestra **Modelo activo con ajuste semanal**. Para cada instante toma la mediana de hasta cuatro semanas anteriores, ajustadas por la diferencia de demanda en las seis horas previas al inicio del pronóstico. El peso de ese perfil aumenta hasta el 50 % durante la primera hora. Si falta historial semanal, se utiliza la predicción del modelo a partir de sus retardos. El resumen indica las filas de historial y los pasos previstos. Para evaluar con datos independientes, carga un CSV cuya ventana de previsión sea posterior al periodo usado para ajustar el modelo.
 
 <details>
 <summary>Capturas del visor con la muestra del campus</summary>

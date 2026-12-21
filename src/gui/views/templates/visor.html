@@ -107,60 +107,74 @@
 
             <aside id="panel-prevision" class="panel-prevision" aria-labelledby="titulo-prevision" hidden>
                 <h2 id="titulo-prevision">Previsión de demanda</h2>
-                <form id="formulario-prevision">
-                    <label class="seleccion">Modelo predictivo
-                        <select id="select-modelo">
-                            {% for modelo in modelos_demanda %}<option>{{ modelo }}</option>{% endfor %}
-                        </select>
-                    </label>
-                    <div class="campo-horizonte" id="campo-horizonte">
-                        <label class="seleccion">Horizonte
-                            <input type="number" id="horizonte" min="1" max="168" value="24" required>
+                <div class="modos" role="group" aria-label="Operación">
+                    <button type="button" data-modo="prevision" aria-pressed="true">Previsión</button>
+                    <button type="button" data-modo="entrenar" aria-pressed="false">Entrenar</button>
+                    <button type="button" data-modo="archivos" aria-pressed="false">Archivos</button>
+                </div>
+                <form id="formulario-prevision" novalidate>
+                    <div class="campos" id="opciones-comunes">
+                        <label class="seleccion">Modelo predictivo
+                            <select id="select-modelo">
+                                {% for modelo in modelos_demanda %}<option>{{ modelo }}</option>{% endfor %}
+                            </select>
                         </label>
-                        <label class="seleccion">Unidad<span class="solo-lectura"> del horizonte</span>
-                            <select id="unidad-horizonte">
-                                <option value="1">Horas</option>
-                                <option value="24">Días</option>
+                        <label class="seleccion">Valores ausentes
+                            <select id="select-nulos">
+                                <option value="eliminar">Eliminar filas</option>
+                                <option value="constante">Rellenar con 0</option>
                             </select>
                         </label>
                     </div>
-                    <label class="seleccion">Valores ausentes
-                        <select id="select-nulos">
-                            <option value="eliminar">Eliminar filas</option>
-                            <option value="constante">Rellenar con 0</option>
-                        </select>
-                    </label>
-                    <button class="boton boton-primario" id="btn-predecir" type="submit">Generar previsión</button>
-                    <label class="seleccion">Entrada temporal<select id="fecha-entrada"></select></label>
-                    <label class="seleccion">Salida de demanda real<select id="demanda-salida"></select></label>
-                    <label class="seleccion">Entrada para predecir la demanda real
-                        <select id="entradas">
-                            <option value="1">Última observación</option>
-                            <option value="2">Dos últimos valores</option>
-                            <option value="3" selected>Tres últimos valores</option>
-                        </select>
-                    </label>
-                    <label class="seleccion" id="campo-test" hidden>Datos para test (%)
-                        <input type="number" id="porcentaje-test" min="1" max="99" value="20" required>
-                    </label>
-                    <label class="seleccion-casilla" id="campo-optimizar" hidden>
-                        <input type="checkbox" id="optimizar-hiperparametros">
-                        <span>Optimizar hiperparámetros (Grid Search)</span>
-                    </label>
-                    <div id="ventanas" hidden>
-                        {% for clave, etiqueta in [('inicial','Entrenamiento inicial'), ('validacion','Validación'), ('test','Test'), ('paso','Incremento')] %}
-                        <label class="seleccion">{{ etiqueta }} (filas)
-                            <input name="{{ clave }}" type="number" min="1" placeholder="Automático">
-                        </label>
-                        {% endfor %}
+                    <div class="operacion" id="modo-prevision">
+                        <div class="campo-horizonte" id="campo-horizonte">
+                            <label class="seleccion">Horizonte
+                                <input type="number" id="horizonte" min="1" max="168" value="24" required>
+                            </label>
+                            <label class="seleccion">Unidad<span class="solo-lectura"> del horizonte</span>
+                                <select id="unidad-horizonte">
+                                    <option value="1">Horas</option>
+                                    <option value="24">Días</option>
+                                </select>
+                            </label>
+                        </div>
+                        <button class="boton boton-primario" id="btn-predecir" type="submit">Generar previsión</button>
                     </div>
-                    <button class="boton boton-secundario" id="btn-entrenar" type="submit" formnovalidate hidden>Entrenar y evaluar</button>
-                    <label class="seleccion">Archivo de modelo
-                        <input id="nombre-archivo" list="archivos-modelo" placeholder="demanda.joblib" autocomplete="off">
-                        <datalist id="archivos-modelo"></datalist>
-                    </label>
-                    <button class="boton boton-secundario" id="btn-guardar-modelo" type="button" hidden>Guardar modelo</button>
-                    <button class="boton boton-secundario" id="btn-cargar-modelo" type="button" hidden>Cargar modelo</button>
+                    <div class="operacion" id="modo-entrenar" hidden>
+                        <label class="seleccion">Fecha<select id="fecha-entrada"></select></label>
+                        <label class="seleccion">Demanda real<select id="demanda-salida"></select></label>
+                        <label class="seleccion">Retardos
+                            <select id="entradas">
+                                <option value="1">1 valor</option>
+                                <option value="2">2 valores</option>
+                                <option value="3" selected>3 valores</option>
+                            </select>
+                        </label>
+                        <label class="seleccion" id="campo-test" hidden>Test (%)
+                            <input type="number" id="porcentaje-test" min="1" max="99" value="20" required>
+                        </label>
+                        <label class="seleccion-casilla" id="campo-optimizar" hidden>
+                            <input type="checkbox" id="optimizar-hiperparametros">
+                            <span>Optimizar hiperparámetros</span>
+                        </label>
+                        <div id="ventanas" hidden>
+                            <p>Ventanas en filas</p>
+                            {% for clave, etiqueta in [('inicial','Inicio'), ('validacion','Validación'), ('test','Test'), ('paso','Incremento')] %}
+                            <label class="seleccion">{{ etiqueta }}
+                                <input name="{{ clave }}" type="number" min="1" placeholder="Automático">
+                            </label>
+                            {% endfor %}
+                        </div>
+                        <button class="boton boton-secundario" id="btn-entrenar" type="submit" formnovalidate hidden>Entrenar y evaluar</button>
+                    </div>
+                    <div class="operacion" id="modo-archivos" hidden>
+                        <label class="seleccion">Archivo de modelo
+                            <input id="nombre-archivo" list="archivos-modelo" placeholder="demanda.joblib" autocomplete="off">
+                            <datalist id="archivos-modelo"></datalist>
+                        </label>
+                        <button class="boton boton-secundario" id="btn-guardar-modelo" type="button" hidden>Guardar modelo</button>
+                        <button class="boton boton-secundario" id="btn-cargar-modelo" type="button" hidden>Cargar modelo</button>
+                    </div>
                 </form>
                 <p id="mensaje-estado" role="status"></p>
                 <a id="enlace-resultados" href="#resultado-prevision" hidden>Ver resultados</a>

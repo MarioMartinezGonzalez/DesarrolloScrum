@@ -436,3 +436,31 @@ def test_prevision_con_modelo_recuperado(cliente, tmp_path, monkeypatch):
     assert resultado["series_demanda"]["prevista"] == [12345.0] * 12
     datos["id_modelo"] = inicial["id_modelo"]
     assert cliente.post("/api/predecir", json=datos).status_code == 400
+
+
+@pytest.mark.integration
+def test_modelo_activo_sigue_el_ciclo_diario_sin_leer_el_futuro(cliente, monkeypatch):
+    from gui.controllers import entrenamiento_gui
+
+    monkeypatch.setattr(entrenamiento_gui, "_ULTIMO_MODELO_GUI", {})
+    inicio = datetime(2026, 1, 1)
+    filas = ["Hora,Real,Programada"]
+    for i in range(24 * 35):
+        valor = 200 if 8 <= i % 24 < 20 else 100
+        filas.append(f"{inicio + timedelta(hours=i)},{valor},120")
+    datos = {"csv_contenido": "\n".join(filas), "nombre_modelo": "Regresión lineal"}
+    inicial = cliente.post(
+        "/api/predecir", json={**datos, "evaluar_modelo": True}
+    ).get_json()
+    modelo = entrenamiento_gui.obtener_modelo_gui(inicial["id_modelo"])
+    monkeypatch.setattr(modelo, "predecir_siguiente", lambda historial: historial[-1])
+    datos.update(id_modelo=inicial["id_modelo"], horizonte_horas=24)
+    resultado = cliente.post("/api/predecir", json=datos).get_json()
+    assert resultado["perfil_ajustado"]
+    curva = resultado["series_demanda"]["prevista"]
+    assert curva[14] > 190 and curva[-1] < 110
+    for i in range(-24, 0):
+        filas[i] = filas[i].split(",")[0] + ",9999,8888"
+    datos["csv_contenido"] = "\n".join(filas)
+    segunda = cliente.post("/api/predecir", json=datos).get_json()
+    assert segunda["series_demanda"]["prevista"] == curva
