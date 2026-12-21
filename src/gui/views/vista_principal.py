@@ -1,3 +1,4 @@
+import csv
 from io import StringIO
 from math import isfinite
 from pathlib import Path
@@ -125,6 +126,8 @@ def crear_aplicacion() -> Flask:
                 ), 400
             try:
                 if evaluar_modelo:
+                    if "columnas" in peticion:
+                        flujo = _seleccionar_columnas(flujo, peticion["columnas"])
                     return jsonify(
                         ejecutar_entrenamiento_y_evaluacion_gui(
                             flujo,
@@ -132,6 +135,8 @@ def crear_aplicacion() -> Flask:
                             metodo_nulos=metodo,
                             proporcion_test=proporcion,
                             optimizar=optimizar,
+                            ventanas=peticion.get("ventanas"),
+                            entradas=peticion.get("entradas", 3),
                         )
                     )
                 return jsonify(
@@ -181,6 +186,28 @@ def crear_aplicacion() -> Flask:
     return app
 
 
+def _seleccionar_columnas(flujo: StringIO, columnas: list[str]) -> StringIO:
+    cabecera, filas, _ = leer_tabla_csv(flujo)
+    if (
+        not isinstance(columnas, list)
+        or len(columnas) != 2
+        or any(not isinstance(c, str) or cabecera.count(c) != 1 for c in columnas)
+    ):
+        raise ValueError("Selecciona una fecha y una demanda real válidas.")
+    fecha, demanda = columnas
+    if fecha.casefold() not in COLUMNAS_FECHA | {
+        "hora"
+    } or demanda.casefold() not in COLUMNAS_DEMANDA | {"real"}:
+        raise ValueError("Selecciona la fecha y la demanda real.")
+    i, j = cabecera.index(fecha), cabecera.index(demanda)
+    salida = StringIO()
+    escritor = csv.writer(salida)
+    escritor.writerow(["fecha", "demanda"])
+    escritor.writerows((fila[i], fila[j]) for fila in filas)
+    salida.seek(0)
+    return salida
+
+
 def _resumir_csv(nombre: str, texto: str) -> dict:
     flujo = StringIO(texto, newline="")
     cabecera, filas, metadatos = leer_tabla_csv(flujo)
@@ -218,6 +245,10 @@ def _resumir_csv(nombre: str, texto: str) -> dict:
         "filas": filas[:FILAS_VISTA_PREVIA],
         "grafica": grafica,
         "entrenable": entrenable,
+        "fechas": [c for c in cabecera if c.casefold() in COLUMNAS_FECHA | {"hora"}],
+        "demandas": [
+            c for c in cabecera if c.casefold() in COLUMNAS_DEMANDA | {"real"}
+        ],
         "pronosticable": programada and entrenable,
     }
 

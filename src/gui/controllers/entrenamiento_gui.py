@@ -8,7 +8,7 @@ from sklearn.model_selection import ParameterGrid
 
 from data.carga_csv import leer_demanda_csv
 from data.preprocesado import preprocesar_demanda
-from data.serie_temporal import preparar_serie_temporal
+from data.serie_temporal import generar_ventanas_incrementales, preparar_serie_temporal
 from gui.controllers.controlador_prediccion import metricas_ventana
 from gui.views.ficha_y_grafica_modelo import (
     construir_especificacion_grafica,
@@ -33,6 +33,7 @@ def _optimizar(
     modelo: ModeloDemanda,
     entrenamiento: pd.DataFrame,
     test: pd.DataFrame,
+    filas_validacion: int | None = None,
 ) -> tuple[ModeloDemanda, dict[str, Any]]:
     """Busca la mejor configuración con un tramo de validación del entrenamiento.
 
@@ -40,8 +41,8 @@ def _optimizar(
     se usa para medir el modelo ganador, igual que el resto del visor.
     """
     columnas = [f"demanda_lag_{retardo}" for retardo in modelo.retardos]
-    corte = round(len(entrenamiento) * PROPORCION_VALIDACION)
-    if len(entrenamiento) < 3 or corte < 1:
+    corte = filas_validacion or round(len(entrenamiento) * PROPORCION_VALIDACION)
+    if not 0 < corte < len(entrenamiento):
         raise ValueError(
             "El CSV no tiene historial suficiente para optimizar los hiperparámetros."
         )
@@ -57,7 +58,9 @@ def _optimizar(
         test["demanda"].to_numpy(),
     )
     configuracion = obtener_configuracion_optimizacion()
-    optimizado = ModeloDemanda(regresor=resultado.modelo_entrenado)
+    optimizado = ModeloDemanda(
+        regresor=resultado.modelo_entrenado, retardos=modelo.retardos
+    )
     optimizado.entrenar(entrenamiento)
     resumen = {
         "metodo": configuracion.metodo_elegido,
@@ -82,6 +85,8 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
     metodo_nulos: str,
     proporcion_test: float,
     optimizar: bool = False,
+    ventanas: dict | None = None,
+    entradas: int = 3,
 ) -> dict:
     """Ajusta con el primer tramo y evalúa a un paso sobre el tramo final."""
     datos = leer_demanda_csv(fuente_csv)
@@ -90,14 +95,57 @@ def ejecutar_entrenamiento_y_evaluacion_gui(
     datos = datos.sort_values("fecha", ignore_index=True)
     paso = datos["fecha"].diff().dropna().min()
     limpios = preprocesar_demanda(datos, metodo_nulos, constante=0.0)
+    if type(entradas) is not int or entradas not in (1, 2, 3):
+        raise ValueError("Selecciona entre uno y tres retardos.")
+    retardos = tuple(range(1, entradas + 1))
     entrenamiento, test = preparar_serie_temporal(
-        limpios, proporcion_validacion=proporcion_test
+        limpios, retardos=retardos, proporcion_validacion=proporcion_test
     )
     modelo = crear_modelos_demanda(nombre_modelo)[nombre_modelo]
+    modelo.retardos = retardos
     optimizacion: dict[str, Any] | None = None
     if optimizar:
-        modelo, optimizacion = _optimizar(nombre_modelo, modelo, entrenamiento, test)
+        if ventanas is None:
+            modelo, optimizacion = _optimizar(
+                nombre_modelo, modelo, entrenamiento, test
+            )
+        else:
+            if not isinstance(ventanas, dict):
+                raise ValueError("Revisa las ventanas de optimización.")
+            serie = pd.concat([entrenamiento, test], ignore_index=True)
+            bloque = max(1, len(serie) // 5)
+            incrementos = generar_ventanas_incrementales(
+                serie,
+                tamano_entrenamiento_inicial=ventanas.get(
+                    "inicial", len(serie) - 3 * bloque
+                ),
+                tamano_validacion=ventanas.get("validacion", bloque),
+                tamano_test=ventanas.get("test", bloque),
+                paso_incremento=ventanas.get("paso"),
+            )
+            resultados = []
+            for ventana in incrementos:
+                ajuste = ventana["entrenamiento"]
+                validacion = ventana["validacion"]
+                entrenamiento = pd.concat([ajuste, validacion], ignore_index=True)
+                test = ventana["test"]
+                modelo, optimizacion = _optimizar(
+                    nombre_modelo, modelo, entrenamiento, test, len(validacion)
+                )
+                resultados.append(
+                    {
+                        "entrenamiento": len(ajuste),
+                        "validacion": len(validacion),
+                        "test": len(test),
+                        "rmse": optimizacion["rmse_test"],
+                    }
+                )
+            optimizacion["incrementos"] = resultados
+            optimizacion["rmse_medio"] = sum(r["rmse"] for r in resultados) / len(
+                resultados
+            )
         referencia = crear_modelos_demanda(nombre_modelo)[nombre_modelo]
+        referencia.retardos = retardos
         referencia.entrenar(entrenamiento)
         rmse_referencia = metricas_ventana(test["demanda"], referencia.predecir(test))[
             "RMSE"
@@ -234,6 +282,10 @@ def cargar_modelo_gui(nombre_archivo: str) -> dict[str, Any]:
     return {
         "exito": True,
         "mensaje": f"Modelo '{nombre_limpio}' cargado correctamente.",
+        "nombre_modelo": RANDOM_FOREST
+        if metadatos["metodo_predictivo"] == "RandomForestRegressor"
+        else REGRESION_LINEAL,
+        "entradas": len(modelo.retardos),
         "archivo": nombre_limpio,
         "metadatos": metadatos,
     }

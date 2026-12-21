@@ -391,3 +391,24 @@ def test_evaluacion_devuelve_error_sin_historial(cliente):
     )
     assert respuesta.status_code == 400
     assert "suficientes" in respuesta.get_json()["mensaje"]
+
+
+@pytest.mark.integration
+def test_incrementos_configurables_del_visor(cliente):
+    inicio = datetime(2026, 1, 1)
+    filas = [f"{inicio + timedelta(hours=i)},{100 + i}" for i in range(32)]
+    peticion = {
+        "csv_contenido": "\n".join(["Hora,Real", *filas]),
+        "nombre_modelo": "Regresión lineal",
+        "evaluar_modelo": True,
+        "columnas": ["Hora", "Real"],
+        "entradas": 2,
+        "optimizar_hiperparametros": True,
+        "ventanas": {"inicial": 15, "validacion": 5, "test": 5},
+    }
+    datos = cliente.post("/api/predecir", json=peticion).get_json()
+    pasos = datos["optimizacion"]["incrementos"]
+    assert [paso["entrenamiento"] for paso in pasos] == [15, 20]
+    assert all(paso["test"] == paso["validacion"] == 5 for paso in pasos)
+    peticion["ventanas"]["inicial"] = 25
+    assert cliente.post("/api/predecir", json=peticion).status_code == 400

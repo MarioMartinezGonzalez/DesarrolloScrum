@@ -29,7 +29,7 @@
             <div id="vista-previa">
                 {% if error %}<p role="alert" class="aviso">{{ error }}</p>{% endif %}
                 {% if resumen %}
-                <section class="visor" aria-labelledby="titulo-serie"{% if resumen.pronosticable %} data-pronosticable{% endif %}{% if resumen.entrenable %} data-entrenable{% endif %}>
+                <section class="visor" aria-labelledby="titulo-serie"{% if resumen.pronosticable %} data-pronosticable{% endif %}{% if resumen.entrenable %} data-entrenable data-fechas='{{ resumen.fechas | tojson }}' data-demandas='{{ resumen.demandas | tojson }}'{% endif %}>
                     <header class="archivo-cabecera">
                         <div>
                             <h2 id="titulo-serie">{{ resumen.titulo | replace('_', ' ') }}</h2>
@@ -131,6 +131,15 @@
                         </select>
                     </label>
                     <button class="boton boton-primario" id="btn-predecir" type="submit">Generar previsión</button>
+                    <label class="seleccion">Entrada temporal<select id="fecha-entrada"></select></label>
+                    <label class="seleccion">Salida de demanda real<select id="demanda-salida"></select></label>
+                    <label class="seleccion">Entrada para predecir la demanda real
+                        <select id="entradas">
+                            <option value="1">Última observación</option>
+                            <option value="2">Dos últimos valores</option>
+                            <option value="3" selected>Tres últimos valores</option>
+                        </select>
+                    </label>
                     <label class="seleccion" id="campo-test" hidden>Datos para test (%)
                         <input type="number" id="porcentaje-test" min="1" max="99" value="20" required>
                     </label>
@@ -138,7 +147,18 @@
                         <input type="checkbox" id="optimizar-hiperparametros">
                         <span>Optimizar hiperparámetros (Grid Search)</span>
                     </label>
+                    <div id="ventanas" hidden>
+                        {% for clave, etiqueta in [('inicial','Entrenamiento inicial'), ('validacion','Validación'), ('test','Test'), ('paso','Incremento')] %}
+                        <label class="seleccion">{{ etiqueta }} (filas)
+                            <input name="{{ clave }}" type="number" min="1" placeholder="Automático">
+                        </label>
+                        {% endfor %}
+                    </div>
                     <button class="boton boton-secundario" id="btn-entrenar" type="submit" formnovalidate hidden>Entrenar y evaluar</button>
+                    <label class="seleccion">Archivo de modelo
+                        <input id="nombre-archivo" list="archivos-modelo" placeholder="demanda.joblib" autocomplete="off">
+                        <datalist id="archivos-modelo"></datalist>
+                    </label>
                     <button class="boton boton-secundario" id="btn-guardar-modelo" type="button" hidden>Guardar modelo</button>
                     <button class="boton boton-secundario" id="btn-cargar-modelo" type="button" hidden>Cargar modelo</button>
                 </form>

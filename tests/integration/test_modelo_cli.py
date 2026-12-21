@@ -47,6 +47,16 @@ def test_prevision_guarda_el_modelo_y_la_consola_muestra_su_ficha(
     main()
     salida = capsys.readouterr().out
     assert "Modelo cargado desde" in salida
+    assert "Paso temporal: 1 days" in salida
+    assert "Variable observada: Demanda real" in salida
+    corrupto = tmp_path / "roto.pkl"
+    corrupto.write_bytes(b"incorrecto")
+    monkeypatch.setattr("builtins.input", lambda mensaje: str(modelo))
+    monkeypatch.setattr(
+        sys, "argv", ["desarrolloscrum", "modelo", "cargar", str(corrupto)]
+    )
+    main()
+    assert "Modelo cargado desde" in capsys.readouterr().out
     assert "Random Forest" in salida and "Regresión lineal" in salida
 
     monkeypatch.setattr(

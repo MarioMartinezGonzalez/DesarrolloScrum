@@ -11,6 +11,24 @@ const fichaModelo = document.querySelector("#ficha-modelo");
 const panelOptimizacion = document.querySelector("#panel-optimizacion");
 const campoOptimizar = document.querySelector("#campo-optimizar");
 const optimizarHiperparametros = document.querySelector("#optimizar-hiperparametros");
+const ventanas = document.querySelector("#ventanas");
+const entradas = document.querySelector("#entradas");
+const selectorModelo = document.querySelector("#select-modelo");
+const fechaEntrada = document.querySelector("#fecha-entrada");
+const demandaSalida = document.querySelector("#demanda-salida");
+let modeloDisponible;
+
+function actualizarOpciones() {
+    const disponible = modeloDisponible === selectorModelo.value;
+    campoOptimizar.hidden = botonGuardarModelo.hidden = !disponible;
+    optimizarHiperparametros.disabled = !disponible;
+    if (!disponible) optimizarHiperparametros.checked = false;
+    ventanas.hidden = !optimizarHiperparametros.checked;
+    document.querySelector("#campo-test").hidden = !ventanas.hidden;
+}
+selectorModelo.addEventListener("change", actualizarOpciones);
+optimizarHiperparametros.addEventListener("change", actualizarOpciones);
+
 const porcentajeTest = document.querySelector("#porcentaje-test");
 const estado = document.querySelector("#mensaje-estado");
 const metricas = document.querySelector("#panel-metricas tbody");
@@ -85,11 +103,14 @@ archivo.addEventListener("change", async () => {
         document.querySelector("#campo-horizonte").hidden = !pronosticable;
         horizonte.disabled = !pronosticable;
         botonEntrenar.hidden = !entrenable;
+        if (entrenable) {
+            const columnas = vistaPrevia.querySelector("[data-entrenable]").dataset;
+            fechaEntrada.replaceChildren(...JSON.parse(columnas.fechas).map(c => new Option(c, c)));
+            demandaSalida.replaceChildren(...JSON.parse(columnas.demandas).map(c => new Option(c, c)));
+        }
         document.querySelector("#campo-test").hidden = !entrenable;
         porcentajeTest.disabled = !entrenable;
-        campoOptimizar.hidden = !entrenable;
-        optimizarHiperparametros.disabled = !entrenable;
-        botonGuardarModelo.hidden = !entrenable;
+        actualizarOpciones();
         botonCargarModelo.hidden = !entrenable;
     } catch (error) {
         if (error.name === "AbortError") return;
@@ -438,7 +459,14 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
     const seleccionado = archivo.files[0];
     if (!seleccionado) return;
     const evaluar = evento.submitter === botonEntrenar || botonPredecir.hidden;
-    if (evaluar && !porcentajeTest.reportValidity()) return;
+    if (evaluar && ventanas.hidden && !porcentajeTest.reportValidity()) return;
+    const tamanos = {};
+    if (evaluar && !ventanas.hidden) {
+        for (const campo of ventanas.querySelectorAll("input")) {
+            if (!campo.reportValidity()) return;
+            if (campo.value) tamanos[campo.name] = campo.valueAsNumber;
+        }
+    }
     const boton = evaluar ? botonEntrenar : botonPredecir;
     const consulta = new AbortController();
     peticionPrevision = consulta;
@@ -462,7 +490,10 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
                 nombre_modelo: document.querySelector("#select-modelo").value,
                 ...(evaluar ? {
                     evaluar_modelo: true,
-                    proporcion_validacion: porcentajeTest.valueAsNumber / 100,
+                    proporcion_validacion: ventanas.hidden ? porcentajeTest.valueAsNumber / 100 : 0.2,
+                    columnas: [fechaEntrada.value, demandaSalida.value],
+                    entradas: Number(entradas.value),
+                    ventanas: tamanos,
                     optimizar_hiperparametros: optimizarHiperparametros.checked,
                 } : {
                     horizonte_horas: horizonte.valueAsNumber * Number(unidadHorizonte.value),
@@ -491,7 +522,11 @@ document.querySelector("#formulario-prevision").addEventListener("submit", async
         const pasos = evaluar ? "observaciones de test" : "pasos previstos";
         detalleEjecucion.textContent = `Del ${inicio} al ${fin}. ${numero(datos.total_entrenamiento)} filas de entrenamiento y ${numero(datos.total_validacion)} ${pasos}.`;
         fichaModelo.hidden = !evaluar;
-        if (evaluar) mostrarFicha(grafica.ficha);
+        if (evaluar) {
+            modeloDisponible = datos.modelo;
+            actualizarOpciones();
+            mostrarFicha(grafica.ficha);
+        }
         mostrarOptimizacion(datos.optimizacion);
         resultado.querySelector('[data-color="programada"]').hidden = evaluar;
         mostrarMetricas(datos.modelo, datos.metricas);
@@ -549,6 +584,15 @@ function mostrarOptimizacion(datos) {
         ["MAE en test", error("mae_test")],
         ["Mejora del RMSE", `${mejora > 0 ? "−" : "+"}${formatoError.format(Math.abs(mejora))}`],
     ];
+    if (datos.incrementos) {
+        campos.unshift(["RMSE medio de test", formatoError.format(datos.rmse_medio)]);
+        campos.unshift(["Separación completada", datos.incrementos.length + " incrementos"]);
+        datos.incrementos.forEach((tramo, indice) => {
+            campos.push(["Incremento " + (indice + 1),
+                tramo.entrenamiento + " entrenamiento · " + tramo.validacion + " validación · " +
+                tramo.test + " test · RMSE " + formatoError.format(tramo.rmse)]);
+        });
+    }
     panelOptimizacion.querySelector("dl").replaceChildren(...campos.map(([titulo, valor]) => {
         const grupo = elemento("div", "");
         grupo.append(elemento("dt", "", titulo), elemento("dd", "", valor));
@@ -714,8 +758,33 @@ function dibujarDemanda(grafica) {
         : `Media por ${granularidad === "dia" ? "día" : granularidad} (${cantidadFormateada} intervalo${plural})`;
 }
 
-botonGuardarModelo?.addEventListener("click", async () => {
-    const nombre = prompt("Nombre del archivo para guardar el modelo (.joblib):", "modelo_optimizado.joblib");
+const archivoModelo = document.querySelector("#nombre-archivo");
+const listaModelos = document.querySelector("#archivos-modelo");
+
+async function actualizarArchivos() {
+    try {
+        const respuesta = await fetch("/api/modelos");
+        const datos = await respuesta.json();
+        listaModelos.replaceChildren(...datos.modelos.map(nombre => new Option(nombre, nombre)));
+    } catch {
+        estado.textContent = "No se pudo consultar la lista de modelos.";
+    }
+}
+
+archivoModelo.addEventListener("focus", actualizarArchivos);
+
+function leerNombreModelo() {
+    const nombre = archivoModelo.value.trim();
+    if (!nombre) {
+        estado.textContent = "Escribe o selecciona un nombre de archivo.";
+        archivoModelo.focus();
+        return "";
+    }
+    return nombre.endsWith(".joblib") ? nombre : nombre + ".joblib";
+}
+
+botonGuardarModelo.addEventListener("click", async () => {
+    const nombre = leerNombreModelo();
     if (!nombre) return;
     delete estado.dataset.estado;
     estado.textContent = "Guardando modelo…";
@@ -736,11 +805,7 @@ botonGuardarModelo?.addEventListener("click", async () => {
 
 botonCargarModelo?.addEventListener("click", async () => {
     try {
-        const listaRes = await fetch("/api/modelos");
-        const listaDatos = await listaRes.json();
-        const sugerencia = listaDatos.modelos?.[0] ?? "modelo_optimizado.joblib";
-        const disponibles = listaDatos.modelos?.length ? `\nDisponibles: ${listaDatos.modelos.join(", ")}` : "";
-        const nombre = prompt(`Nombre del modelo a cargar (.joblib):${disponibles}`, sugerencia);
+        const nombre = leerNombreModelo();
         if (!nombre) return;
 
         delete estado.dataset.estado;
@@ -756,17 +821,24 @@ botonCargarModelo?.addEventListener("click", async () => {
             estado.textContent = datos.mensaje || "No se pudo cargar el modelo.";
             return;
         }
+        modeloDisponible = selectorModelo.value = datos.nombre_modelo;
+        entradas.value = datos.entradas;
+        actualizarOpciones();
+        panelOptimizacion.hidden = true;
+        document.querySelector("#titulo-resultado").textContent = "Modelo recuperado";
+        detalleEjecucion.textContent = datos.archivo;
+        resultado.querySelectorAll("figure").forEach(figura => figura.hidden = true);
         const meta = datos.metadatos;
         fichaModelo.hidden = false;
         mostrarFicha({
             variable: meta.variable_observada,
             paso_temporal: meta.paso_temporal,
-            metodo: meta.metodo_predictivo,
+            metodo: datos.nombre_modelo,
             hiperparametros: meta.hiperparametros || {},
         });
         if (meta.metricas) {
             metricas.replaceChildren();
-            mostrarMetricas(meta.metodo_predictivo, meta.metricas);
+            mostrarMetricas(datos.nombre_modelo, meta.metricas);
         }
         resultado.hidden = false;
         enlaceResultados.hidden = false;
