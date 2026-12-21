@@ -226,12 +226,34 @@ def ejecutar_prevision_no_interactiva(
 
 def ejecutar_carga_modelo(ruta: Path) -> None:
     """Carga en la consola un modelo guardado y resume su contenido."""
-    artefacto = cargar_modelos(ruta)
+    while True:
+        try:
+            if ruta.suffix.lower() == ".joblib":
+                from models.persistencia import cargar_modelo
+
+                datos = cargar_modelo(ruta, directorio_confianza=Path("data/modelos"))
+                print(f"Modelo cargado desde {ruta}")
+                for clave, valor in datos["metadatos"].items():
+                    print(f"{clave.replace('_', ' ').capitalize()}: {valor}")
+                return
+            artefacto = cargar_modelos(ruta)
+            break
+        except (ValueError, OSError) as error:
+            print(error)
+            try:
+                alternativa = input(
+                    "Otra ruta de modelo de confianza (Intro para cancelar): "
+                ).strip()
+            except (EOFError, OSError, KeyboardInterrupt):
+                raise error from None
+            if not alternativa:
+                raise
+            ruta = Path(alternativa)
     print(
         f"Modelo cargado desde {ruta}: {len(artefacto.modelos)} modelo(s) "
         f"({', '.join(artefacto.nombres)})."
     )
-    print(f"Ejecuta «desarrolloscrum modelo ficha {ruta}» para ver la ficha completa.")
+    print(artefacto.ficha)
 
 
 def ejecutar_ficha_modelo(ruta: Path) -> None:

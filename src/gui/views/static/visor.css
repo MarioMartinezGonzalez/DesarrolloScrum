@@ -32,7 +32,7 @@ button, select, input { font: inherit; }
 h1, h2, h3, p, figure, dl, dd { margin: 0; }
 h2 { font: 400 1.8rem/1.15 var(--display); letter-spacing: -.025em; }
 h3 { font-size: 1rem; line-height: 1.3; letter-spacing: -.015em; }
-.ancho { width: min(81rem, calc(100% - 4.5rem)); margin-inline: auto; }
+.ancho { width: min(90rem, 100% - clamp(1.5rem, 5vw, 5rem)); margin-inline: auto; }
 .solo-lectura, .salto:not(:focus) {
     position: absolute;
     width: 1px;
@@ -77,11 +77,20 @@ h1 { color: var(--cabecera); font: 400 1.6rem/1.1 var(--display); letter-spacing
 main { padding-block: 2rem 3.5rem; }
 .estado-carga { color: var(--secundario); font-size: .88rem; margin-bottom: .8rem; }
 .estado-carga:empty { display: none; }
-.espacio-trabajo { display: grid; align-items: start; gap: 1.5rem; }
+.espacio-trabajo { display: grid; align-items: start; gap: 1rem; }
 .espacio-trabajo:has(.panel-prevision:not([hidden])) {
-    grid-template-columns: minmax(0, 1fr) minmax(14rem, 18rem);
+    grid-template-columns: minmax(0, 1fr) clamp(22rem, 28vw, 25rem);
 }
-#vista-previa { min-width: 0; }
+#vista-previa { min-width: 0; align-self: stretch; }
+@media (width > 54rem) {
+    #vista-previa, .visor, .exploracion, .exploracion figure {
+        display: flex;
+        flex-direction: column;
+    }
+    .visor, .exploracion, .exploracion figure, #grafica { flex-grow: 1; }
+    #grafica { min-height: clamp(16rem, 20vw, 21rem); }
+    .espacio-trabajo:not(:has(.tabla[open])) .panel-prevision { align-self: stretch; }
+}
 .visor, .vacio, .resultado-prevision {
     background: var(--papel);
     border: 1px solid var(--regla);
@@ -150,7 +159,7 @@ main { padding-block: 2rem 3.5rem; }
     margin-bottom: .15rem;
     font-size: .83rem;
 }
-.lectura strong { display: inline-flex; align-items: center; gap: .45rem; color: var(--real); }
+.lectura strong { min-width: 0; overflow-wrap: anywhere; display: inline-flex; align-items: center; gap: .45rem; color: var(--real); }
 .lectura strong::before { content: ""; width: .9rem; border-top: 2px solid; }
 .lectura output { min-width: 0; color: var(--secundario); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 canvas { display: block; width: 100%; height: 16rem; }
@@ -187,7 +196,8 @@ thead th { background: var(--sutil); color: var(--secundario); font-size: .79rem
 #ampliar-tabla { margin-top: .7rem; }
 
 .panel-prevision {
-    padding: 1.3rem;
+    min-width: 0;
+    padding: 1.25rem;
     border: 1px solid var(--cabecera);
     border-radius: .55rem;
     color: #f1f5ee;
@@ -203,11 +213,50 @@ thead th { background: var(--sutil); color: var(--secundario); font-size: .79rem
 }
 .panel-prevision .seleccion :is(select, input):hover { border-color: #a7c7b1; }
 .panel-prevision :focus-visible { outline-color: #c4e6d0; }
-#formulario-prevision { display: grid; gap: .85rem; }
-.campo-horizonte { display: grid; grid-template-columns: 1fr 1fr; gap: .65rem; }
-#btn-predecir { margin-top: .3rem; color: #14392e; background: #d3e8d4; }
-#btn-predecir:hover:not(:disabled) { background: #e4f2e3; }
-#btn-entrenar { border-color: #a7c7b1; color: #f1f5ee; }
+.modos {
+    display: flex;
+    padding: .2rem;
+    margin-bottom: 1rem;
+    border-radius: .45rem;
+    background: #102e28;
+}
+.modos button {
+    flex: 1;
+    padding: .55rem .2rem;
+    border: 0;
+    border-radius: .32rem;
+    color: #d3e2d9;
+    background: transparent;
+    font-size: .83rem;
+    font-weight: 600;
+    cursor: pointer;
+}
+.modos button:hover { background: #285048; }
+.modos button[aria-pressed="true"] { background: var(--papel); color: var(--cabecera); }
+#formulario-prevision, .operacion { display: grid; gap: .85rem; }
+.campos, #modo-entrenar, #ventanas {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .7rem;
+}
+#modo-entrenar > :is(button, div, .seleccion-casilla),
+#modo-entrenar:has(label[hidden] > #fecha-entrada) label:has(#demanda-salida),
+#modo-entrenar:has(label[hidden] > #demanda-salida) label:has(#fecha-entrada),
+#ventanas p, #modo-entrenar:has(#campo-test[hidden]) > label:has(#entradas) {
+    grid-column: 1 / -1;
+}
+#ventanas p { color: #dae8df; font-size: .82rem; font-weight: 620; }
+#modo-entrenar #campo-optimizar { margin: .15rem 0; }
+.panel-prevision .seleccion :is(input, select) { min-width: 0; min-height: 2.45rem; }
+.panel-prevision :is(select, input) { padding-inline: .4rem; }
+.panel-prevision .boton { margin-top: .25rem; }
+#mensaje-estado { overflow-wrap: anywhere; }
+.campos { grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr); }
+.campo-horizonte { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .65rem; }
+:is(#btn-predecir, #btn-entrenar) { margin-top: .3rem; color: #14392e; background: #d3e8d4; }
+:is(#btn-predecir, #btn-entrenar):hover:not(:disabled) { background: #e4f2e3; }
+.panel-prevision input::placeholder { color: #c1d5cc; }
+
 #ficha-modelo dd { overflow-wrap: anywhere; }
 #mensaje-estado, #enlace-resultados { display: block; margin-top: .7rem; font-size: .85rem; }
 #mensaje-estado, #enlace-resultados { color: #cee3d5; }
@@ -224,11 +273,14 @@ thead th { background: var(--sutil); color: var(--secundario); font-size: .79rem
     background: var(--sutil);
     border-radius: .55rem .55rem 0 0;
 }
-.resultado-cabecera p { margin-top: .5rem; max-width: 50ch; color: var(--secundario); font-size: .87rem; font-variant-numeric: tabular-nums; }
+.resultado-cabecera p { overflow-wrap: anywhere; margin-top: .5rem; max-width: 50ch; color: var(--secundario); font-size: .87rem; font-variant-numeric: tabular-nums; }
 #panel-metricas { align-self: start; }
 #panel-metricas thead th { background: transparent; padding-top: 0; }
 #panel-metricas tbody th { font-weight: 610; }
 .graficas-demanda { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.graficas-demanda:has([data-serie-demanda="programada"][hidden]) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .graficas-demanda figure { padding: 1.2rem 1.65rem; border-top: 1px solid var(--regla); min-width: 0; }
 .graficas-demanda figure + figure + figure { border-left: 1px solid var(--regla); }
 .graficas-demanda [data-serie-demanda="comparativa"] { grid-column: 1 / -1; }
@@ -255,15 +307,15 @@ thead th { background: var(--sutil); color: var(--secundario); font-size: .79rem
 
 @media (max-width: 63rem) {
     .espacio-trabajo:has(.panel-prevision:not([hidden])) {
-        grid-template-columns: minmax(0, 1fr) minmax(13rem, 16rem);
+        grid-template-columns: minmax(0, 1fr) 21.5rem;
     }
     .graficas-demanda figure { padding-inline: .95rem; }
 }
-@media (max-width: 48rem) {
-    .ancho { width: calc(100% - 2rem); }
+@media (max-width: 54rem) {
+    main { padding-block: 1rem 2rem; }
     .espacio-trabajo:has(.panel-prevision:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
     .resultado-cabecera { grid-template-columns: minmax(0, 1fr); }
-    .graficas-demanda { grid-template-columns: minmax(0, 1fr); }
+    #resultado-prevision .graficas-demanda { grid-template-columns: minmax(0, 1fr); }
     .graficas-demanda figure + figure + figure { border-left: 0; }
     .graficas-demanda [data-serie-demanda="comparativa"] canvas { height: 15rem; }
 }
@@ -278,7 +330,66 @@ thead th { background: var(--sutil); color: var(--secundario); font-size: .79rem
     .archivo-datos { gap: .5rem .85rem; }
     .barra-fila { grid-template-columns: minmax(0, 7rem) minmax(1.7rem, 1fr) minmax(3rem, auto); gap: .45rem; }
     .controles-grafica .seleccion { max-width: none; }
-    #panel-metricas :is(th, td) { padding-inline: .4rem; }
+    #panel-metricas, #panel-metricas tbody { display: block; min-width: 0; }
+    #panel-metricas thead {
+        position: absolute;
+        clip-path: inset(50%);
+        width: 1px;
+        height: 1px;
+        overflow: hidden;
+    }
+    #panel-metricas tbody tr {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: .3rem;
+        border-top: 1px solid var(--regla);
+        padding-block: .65rem;
+    }
+    #panel-metricas :is(th, td) {
+        padding: 0;
+        border: 0;
+        text-align: left;
+        white-space: normal;
+        overflow-wrap: anywhere;
+    }
+    #panel-metricas tbody th { grid-column: 1 / -1; }
+    #panel-metricas td::before {
+        content: attr(data-metrica);
+        display: block;
+        color: var(--secundario);
+        font-size: .75rem;
+    }
     .archivo-cabecera h2 { font-size: 1.55rem; }
     canvas { height: 14rem; }
+}
+
+@media (40rem < width <= 54rem) {
+    .panel-prevision {
+        display: grid;
+        grid-template-columns: 1fr minmax(16rem, 48%);
+        align-items: center;
+        gap: 1rem;
+    }
+    .panel-prevision h2, .panel-prevision .modos { margin: 0; }
+    #formulario-prevision, #mensaje-estado, #enlace-resultados { grid-column: 1 / -1; }
+    #modo-archivos { grid-template-columns: minmax(0, 1fr) auto auto; align-items: end; }
+    #modo-archivos:has(#btn-guardar-modelo[hidden]) { grid-template-columns: minmax(0, 1fr) auto; }
+    #ventanas { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 54rem) {
+    .seleccion :is(select, input) { font-size: 1rem; }
+    .modos button { min-height: 2.75rem; }
+    .panel-prevision .seleccion :is(select, input) { min-height: 2.75rem; }
+    .resultado-prevision { margin-top: 1rem; }
+}
+@media (max-width: 27rem) {
+    .panel-prevision { padding: clamp(.6rem, 3.5vw, .9rem); }
+    .campos { grid-template-columns: minmax(0, 1fr); }
+    .modos button { font-size: .8rem; }
+    .archivo-cabecera .archivo-datos { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 22rem) {
+    .barra-interior { flex-wrap: wrap; padding-block: .65rem; }
+    #ventanas, #modo-entrenar, .campo-horizonte { grid-template-columns: minmax(0, 1fr); }
+    .modos button { font-size: .75rem; padding-inline: .1rem; }
 }

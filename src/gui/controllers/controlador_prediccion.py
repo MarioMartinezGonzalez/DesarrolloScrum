@@ -27,6 +27,7 @@ from models.prevision import (
 from models.prevision_estacional import (
     SEMANA,
     perfil_semanal,
+    pronosticar_con_perfil,
     pronosticar_estacional,
 )
 from utils.metricas import calcular_metricas
@@ -61,6 +62,7 @@ def comparar_demanda(
     metodo_nulos: str,
     proporcion_validacion: float,
     horizonte: pd.Timedelta | None = None,
+    modelo_activo: ModeloDemanda | None = None,
 ) -> dict[str, object]:
     """Compara la demanda real y programada con el pronóstico en la ventana final."""
     datos = leer_demanda_csv(fuente_csv, incluir_programada=True)
@@ -98,10 +100,15 @@ def comparar_demanda(
         pronosticar_estacional(
             historial, validacion.index, horizonte, nombre_modelo=nombre_modelo
         )
-        if horizonte is not None
+        if horizonte is not None and modelo_activo is None
         else None
     )
-    if prevista is None:
+    con_perfil = False
+    if modelo_activo is not None:
+        prevista, con_perfil = pronosticar_con_perfil(
+            modelo_activo, historial, validacion.index
+        )
+    elif prevista is None:
         modelos, _ = entrenar_modelos(entrenamiento, nombre_modelo=nombre_modelo)
         prevista = pd.Series(
             pronosticar(modelos[nombre_modelo], historial, pasos=len(validacion)),
@@ -121,6 +128,7 @@ def comparar_demanda(
         "metricas": metricas_ventana(validacion["demanda"], prevista),
         "series_demanda": series,
     }
+    resultado["perfil_ajustado"] = con_perfil
     if referencia.notna().all():
         series["referencia_semanal"] = referencia.tolist()
         resultado["metricas_referencia"] = metricas_ventana(

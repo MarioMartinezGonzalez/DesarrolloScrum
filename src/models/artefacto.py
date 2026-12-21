@@ -28,6 +28,7 @@ class FichaModelo:
     inicio: pd.Timestamp | None
     fin: pd.Timestamp | None
     metricas: dict[str, dict[str, float]]
+    paso: str = "Desconocido"
 
 
 @dataclass(frozen=True)
@@ -56,6 +57,8 @@ def formatear_ficha(ficha: FichaModelo) -> str:
     retardos = ", ".join(f"lag {retardo}" for retardo in ficha.retardos) or "—"
     lineas = [
         f"Ficha del modelo: {ficha.nombre}",
+        "Variable observada: Demanda real",
+        f"Paso temporal: {ficha.paso}",
         f"Algoritmo: {ficha.algoritmo}",
         (f"Parámetros: {_formatear_parametros(ficha.parametros)}").replace(
             "\n", "\n" + " " * len("Parámetros: ")
@@ -96,6 +99,9 @@ def construir_ficha(
         entrenado_en=datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC"),
         origen=str(origen),
         filas_entrenamiento=len(entrenamiento),
+        paso=str(fechas.sort_values().diff().median())
+        if tiene_fechas and len(fechas) > 1
+        else "Desconocido",
         inicio=fechas.min() if tiene_fechas else None,
         fin=fechas.max() if tiene_fechas else None,
         metricas=metricas,

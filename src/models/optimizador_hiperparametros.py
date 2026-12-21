@@ -55,6 +55,8 @@ def optimizar_modelo(
     X_test: np.ndarray,
     y_test: np.ndarray,
     espacio_personalizado: dict[str, list[Any]] | None = None,
+    *,
+    historial_validacion: dict[tuple, tuple[float, int]] | None = None,
 ) -> ResultadoOptimizacion:
     """Optimiza hiperparámetros con Train/Val y evalúa el ganador sobre Test.
 
@@ -67,6 +69,8 @@ def optimizar_modelo(
         X_test: Características de test (reservadas hasta elegir configuración).
         y_test: Variable objetivo de test.
         espacio_personalizado: Diccionario opcional para acotar la rejilla.
+        historial_validacion: Suma y recuento de errores por configuración
+            en los incrementos de esta búsqueda, en orden temporal.
 
     Returns:
         ResultadoOptimizacion con el modelo reentrenado en Train+Val y métricas en Test.
@@ -99,6 +103,15 @@ def optimizar_modelo(
         candidato.fit(X_train, y_train)
         pred_val = candidato.predict(X_val)
         rmse_val = _calcular_rmse(y_val, pred_val)
+
+        if historial_validacion is not None:
+            # Cada test usa solo las validaciones disponibles hasta su fecha.
+            clave = tuple(sorted(combinacion.items()))
+            suma, cantidad = historial_validacion.get(clave, (0.0, 0))
+            suma += rmse_val
+            cantidad += 1
+            historial_validacion[clave] = (suma, cantidad)
+            rmse_val = suma / cantidad
 
         if rmse_val < mejor_rmse_val:
             mejor_rmse_val = rmse_val

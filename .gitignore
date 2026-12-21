@@ -227,6 +227,8 @@ __marimo__/
 /.uv-cache/
 
 # Datos locales y modelos generados
+/data/modelos/
+/modelos/
 /data/raw/*
 !/data/raw/.gitkeep
 /data/processed/*

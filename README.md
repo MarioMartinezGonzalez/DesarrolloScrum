@@ -4,13 +4,20 @@ Aplicación para la previsión y visualización de la demanda eléctrica.
 
 ## Preparación del entorno
 
-Con `uv` instalado, ejecuta estos comandos desde la raíz del repositorio:
+Instala Git y [uv](https://docs.astral.sh/uv/getting-started/installation/). Necesitas acceso al repositorio y conexión para descargar Python y las dependencias la primera vez. Desde una terminal, clona la rama que quieras probar. Para verificar el incremento de desarrollo usa estos comandos.
 
 ```bash
+git clone --branch develop https://github.com/MarioMartinezGonzalez/DesarrolloScrum.git
+cd DesarrolloScrum
+uv python install
 uv sync --locked
-uv run desarrolloscrum
 uv run desarrolloscrum --version
+uv run desarrolloscrum
 ```
+
+Para instalar la versión publicada usa `--branch main`. Si ya tienes una copia, empieza en la raíz del proyecto con `uv python install`. Mantén abierta la terminal y entra en [el visor local](http://127.0.0.1:8765/) desde el navegador. Comprueba que aparece **Series de energía** y carga `data/DatasetsCampusVirtual/Muestra_Prevision_Demanda.csv`. La vista previa debe indicar 576 observaciones.
+
+Detén el servidor con Ctrl+C antes de ejecutar otros comandos en esa terminal. Si el puerto está ocupado, usa `uv run desarrolloscrum --port 8766` y abre `http://127.0.0.1:8766/`.
 
 El proyecto usa Python 3.13 por defecto. `pandas` se usa para los datos, `scikit-learn` para los modelos y `Flask` para el visor web. `uv.lock` fija las versiones que instala el equipo.
 
@@ -70,7 +77,7 @@ uv run desarrolloscrum modelo cargar modelos/demanda.pkl
 uv run desarrolloscrum modelo ficha modelos/demanda.pkl
 ```
 
-`modelo cargar` valida el fichero y confirma qué modelos contiene. `modelo ficha` imprime en la consola la ficha técnica de cada modelo: algoritmo, hiperparámetros, retardos, características, fecha de entrenamiento, CSV de origen, periodo y filas de entrenamiento, y las métricas de entrenamiento y test. El fichero se escribe con `pickle`, así que solo conviene cargarlo si procede de una ejecución propia.
+`modelo cargar` confirma la carga e imprime la ficha de cada modelo, incluida la demanda observada y el paso temporal. Si falla, escribe otra ruta o pulsa Intro para cancelar. Para abrir un modelo propio del visor usa `uv run desarrolloscrum modelo cargar data/modelos/demanda.joblib` junto con su archivo de integridad en la misma carpeta. `modelo ficha` imprime en la consola la ficha técnica de cada modelo: algoritmo, hiperparámetros, retardos, características, fecha de entrenamiento, CSV de origen, periodo y filas de entrenamiento, y las métricas de entrenamiento y test. El fichero se escribe con `pickle`, así que solo conviene cargarlo si procede de una ejecución propia.
 
 ## Manual de usuario (flujos web y consola)
 
@@ -83,14 +90,38 @@ Esta sección resume el recorrido completo para operar con la aplicación, tanto
    - Pulsa **Abrir CSV** y selecciona un fichero de demanda (por ejemplo, `data/DatasetsCampusVirtual/Muestra_Prevision_Demanda.csv` o `Dataset_Prevision_Demanda.csv`).
    - Revisa la tabla de previsualización y las gráficas iniciales. Con el selector **Gráfica** puedes cambiar entre serie temporal, histograma o diagrama de caja.
 2. **Preprocesado y previsión de demanda:**
-   - En el panel **Previsión de demanda**, selecciona el modelo (**Regresión lineal** o **Random Forest**) y el horizonte de predicción (hasta 7 días).
+   - En **Previsión de demanda**, abre **Previsión** y selecciona el modelo (**Regresión lineal** o **Random Forest**) y el horizonte de predicción (hasta 7 días).
    - El visor gestiona los datos ausentes respetando el orden cronológico y muestra las curvas de demanda real, programada y prevista, junto con sus métricas (`MAE`, `RMSE` y `MAPE`).
 3. **Entrenamiento, evaluación y optimización:**
-   - Utiliza la opción **Entrenar y evaluar** para ajustar el modelo con el tramo inicial y evaluarlo en el porcentaje final.
-   - Si deseas ajustar hiperparámetros, activa la opción de **optimización (Grid Search)**: el sistema separa de forma cronológica y disjunta entrenamiento, validación y test, elige la mejor configuración y actualiza la ficha técnica con el paso temporal, el método, los hiperparámetros optimizados y las métricas.
-4. **Guardar y cargar modelos optimizados:**
-   - Tras entrenar u optimizar un modelo, pulsa **Guardar modelo** para almacenarlo en disco en el directorio de confianza del proyecto (junto con su fichero de integridad `.sha256`).
-   - Para recuperar un modelo guardado en una sesión posterior, pulsa **Cargar modelo**: el visor validará su integridad y mostrará de nuevo su ficha técnica, hiperparámetros y métricas.
+   - En **Entrenar**, el visor identifica automáticamente **Hora** y **Real** en los CSV del campus. Si hay varias columnas válidas, elige cuál usar para la fecha o la demanda real. Elige cuántos valores anteriores usar y el porcentaje final de test. Pulsa **Entrenar y evaluar** y abre **Ficha del modelo** para ver el método, el paso temporal y los parámetros.
+   - Con un modelo entrenado o recuperado, abre el CSV actualizado y marca **Optimizar hiperparámetros**. Introduce en filas el entrenamiento inicial, la validación, el test y el incremento. Con los campos vacíos el visor genera dos incrementos para los datos del campus. Si faltan filas, reduce las ventanas y vuelve a ejecutar **Entrenar y evaluar**.
+   - En **Resultados de la optimización** consulta el tamaño de cada conjunto, el RMSE por incremento y su media. La ficha y las curvas corresponden al último incremento. En cada incremento, la búsqueda selecciona la combinación con menor RMSE medio en las validaciones disponibles hasta ese momento y vuelve a ajustar con entrenamiento y validación antes de medir el error en test.
+4. **Guardar y cargar modelos optimizados**
+   - En **Archivos**, escribe un nombre nuevo en **Archivo de modelo**, por ejemplo `demanda.joblib`, y pulsa **Guardar modelo**. Conserva el archivo y su huella `.sha256` en `data/modelos/`.
+   - Para recuperarlo, abre un CSV de demanda, entra en **Archivos**, selecciona el archivo en ese mismo campo y pulsa **Cargar modelo**. Comprueba las métricas y la ficha antes de optimizar de nuevo. Utiliza solo archivos de confianza.
+
+Al volver a **Previsión** y pulsar **Generar previsión** con el mismo método seleccionado, el visor utiliza el modelo activo. Cuando hay historial suficiente, el visor muestra **Modelo activo con ajuste semanal**. Para cada instante toma la mediana de hasta cuatro semanas anteriores, ajustadas por la diferencia de demanda en las seis horas previas al inicio del pronóstico. El peso de ese perfil aumenta hasta el 50 % durante la primera hora. Si falta historial semanal, se utiliza la predicción del modelo a partir de sus retardos. El resumen indica las filas de historial y los pasos previstos. Para evaluar con datos independientes, carga un CSV cuya ventana de previsión sea posterior al periodo usado para ajustar el modelo.
+
+<details>
+<summary>Capturas del visor con la muestra del campus</summary>
+
+**Carga del CSV y selección de variables**
+
+![Serie real y controles de entrenamiento](docs/images/carga.png)
+
+**Comparación de los dos incrementos**
+
+![Tamaños de las ventanas y errores de validación y test](docs/images/optimizacion.png)
+
+**Ficha del modelo recuperado**
+
+![Métricas, paso temporal e hiperparámetros del archivo guardado](docs/images/recuperacion.png)
+
+**Previsión de una hora con el modelo activo**
+
+![Comparativa y curvas individuales de las doce observaciones](docs/images/prevision.png)
+
+</details>
 
 ### Flujo en consola (CLI)
 
@@ -169,6 +200,7 @@ DesarrolloScrum/
 │   │       ├── static/                   # Hojas de estilo (visor.css) y lógica cliente (visor.js)
 │   │       └── templates/                # Plantilla HTML del visor (visor.html)
 │   ├── models/
+│   │   ├── artefacto.py                 # Modelos y fichas de consola en formato pickle
 │   │   ├── config_optimizacion.py        # Método elegido (Grid Search) y espacios de hiperparámetros
 │   │   ├── modelo_demanda.py             # Entrenamiento, predicción y evaluación base
 │   │   ├── optimizador_hiperparametros.py # Búsqueda en Train/Val y evaluación aislada en Test
